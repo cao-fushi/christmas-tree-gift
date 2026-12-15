@@ -483,3 +483,254 @@
     display: none;
   }
 }
+
+/* 照片查看弹层 */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(58px, 8vh, 84px) 16px 22px;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(20, 95, 58, 0.38), transparent 48%),
+    radial-gradient(circle at 82% 88%, rgba(130, 25, 32, 0.36), transparent 50%),
+    rgba(2, 7, 5, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: photo-lightbox-in 0.25s ease both;
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 2;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 220, 150, 0.65);
+  border-radius: 50%;
+  background: rgba(7, 24, 14, 0.82);
+  color: #ffe3a3;
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 24px rgba(255, 196, 79, 0.2);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.photo-lightbox-close:hover {
+  background: rgba(255, 215, 0, 0.18);
+  transform: scale(1.05);
+}
+
+.photo-lightbox-close:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 4px;
+}
+
+.photo-lightbox-card {
+  position: relative;
+  width: min(90vw, 660px);
+  max-height: calc(100vh - 118px);
+  max-height: calc(100dvh - 118px);
+  padding: clamp(26px, 3.4vw, 34px) clamp(20px, 3.8vw, 42px) clamp(20px, 2.6vw, 28px);
+  overflow: auto;
+  border: 3px solid #d8ab55;
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 221, 140, 0.16), transparent 46%),
+    linear-gradient(145deg, #0b2a19 0%, #06150d 54%, #2b0d12 100%);
+  cursor: default;
+  scrollbar-color: rgba(216, 171, 85, 0.5) transparent;
+  scrollbar-width: thin;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 244, 207, 0.6),
+    inset 0 0 0 8px #091f13,
+    inset 0 0 0 9px rgba(217, 172, 81, 0.55),
+    0 0 60px rgba(255, 196, 79, 0.18),
+    0 30px 90px rgba(0, 0, 0, 0.72);
+  animation: photo-card-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.photo-lightbox-card::-webkit-scrollbar {
+  width: 6px;
+}
+
+.photo-lightbox-card::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: rgba(216, 171, 85, 0.45);
+}
+
+.photo-lightbox-holly {
+  position: absolute;
+  width: clamp(46px, 6.4vw, 68px);
+  height: auto;
+  opacity: 0.95;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+}
+
+.photo-lightbox-holly-tl {
+  top: 6px;
+  left: 6px;
+}
+
+.photo-lightbox-holly-tr {
+  top: 6px;
+  right: 6px;
+  transform: scaleX(-1);
+}
+
+.photo-lightbox-holly-bl {
+  bottom: 6px;
+  left: 6px;
+  transform: scaleY(-1);
+}
+
+.photo-lightbox-holly-br {
+  right: 6px;
+  bottom: 6px;
+  transform: scale(-1);
+}
+
+.photo-lightbox-kicker {
+  margin: 0 0 5px;
+  color: rgba(255, 224, 160, 0.78);
+  font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  font-size: clamp(10px, 1.2vw, 12px);
+  letter-spacing: 0.22em;
+  text-align: center;
+}
+
+.photo-lightbox-title {
+  margin: 0 0 clamp(14px, 2.4vh, 18px);
+  color: #ffe3a3;
+  font-family: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "Noto Serif SC", serif;
+  font-size: clamp(22px, 2.8vw, 30px);
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+}
+
+.photo-lightbox-photo {
+  padding: clamp(7px, 1vw, 11px);
+  border: 1px solid rgba(255, 248, 226, 0.9);
+  border-radius: 5px;
+  background: linear-gradient(145deg, #fffaf0 0%, #ead8b0 100%);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.46),
+    0 0 0 1px rgba(90, 58, 18, 0.35);
+}
+
+.photo-lightbox-photo img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(58vh, 580px);
+  margin: 0 auto;
+  border-radius: 2px;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.photo-lightbox-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: clamp(14px, 2vh, 20px);
+  color: #f7e9d0;
+  font-family: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "Noto Serif SC", serif;
+  font-size: clamp(16px, 2vw, 20px);
+  letter-spacing: 0.16em;
+}
+
+.photo-lightbox-footer span[aria-hidden] {
+  color: #d9b15b;
+  font-size: 0.8em;
+}
+
+@keyframes photo-lightbox-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes photo-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 720px) {
+  .photo-lightbox {
+    padding: 58px 12px 18px;
+  }
+
+  .photo-lightbox-close {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 40px;
+    height: 40px;
+    font-size: 26px;
+  }
+
+  .photo-lightbox-card {
+    width: min(94vw, 520px);
+    max-height: calc(100vh - 100px);
+    max-height: calc(100dvh - 100px);
+    padding: 24px 18px 20px;
+    border-width: 2px;
+    border-radius: 22px;
+    box-shadow:
+      inset 0 0 0 2px rgba(255, 244, 207, 0.6),
+      inset 0 0 0 6px #091f13,
+      inset 0 0 0 7px rgba(217, 172, 81, 0.55),
+      0 0 50px rgba(255, 196, 79, 0.16),
+      0 24px 70px rgba(0, 0, 0, 0.72);
+  }
+
+  .photo-lightbox-holly {
+    width: 42px;
+  }
+
+  .photo-lightbox-kicker {
+    font-size: 9px;
+    letter-spacing: 2px;
+  }
+
+  .photo-lightbox-title {
+    margin-bottom: 12px;
+    font-size: 22px;
+  }
+
+  .photo-lightbox-photo img {
+    max-height: min(56vh, 520px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-lightbox,
+  .photo-lightbox-card {
+    animation: none;
+  }
+}

@@ -147,7 +147,7 @@ const Foliage = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 };
 
 // --- Component: Photo Ornaments (Double-Sided Polaroid) ---
-const PhotoOrnaments = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
+const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; onPhotoClick: (index: number) => void }) => {
   const textures = useTexture(CONFIG.photos.body);
   const count = CONFIG.counts.ornaments;
   const groupRef = useRef<THREE.Group>(null);
@@ -218,12 +218,22 @@ const PhotoOrnaments = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
          group.rotation.z += delta * objData.rotationSpeed.z;
       }
     });
+
   });
 
   return (
     <group ref={groupRef}>
       {data.map((obj, i) => (
-        <group key={i} scale={[obj.scale, obj.scale, obj.scale]} rotation={state === 'CHAOS' ? obj.chaosRotation : [0,0,0]}>
+        <group
+          key={i}
+          scale={[obj.scale, obj.scale, obj.scale]}
+          rotation={state === 'CHAOS' ? obj.chaosRotation : [0,0,0]}
+          onClick={(event) => {
+            if (event.delta > 8) return;
+            event.stopPropagation();
+            onPhotoClick(i);
+          }}
+        >
           {/* 正面 */}
           <group position={[0, 0, 0.015]}>
             <mesh geometry={photoGeometry}>
@@ -407,7 +417,7 @@ const TopStar = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 };
 
 // --- Main Scene Experience ---
-const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORMED', rotationSpeed: number }) => {
+const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: 'CHAOS' | 'FORMED', rotationSpeed: number, onPhotoClick: (index: number) => void }) => {
   const controlsRef = useRef<any>(null);
   useFrame(() => {
     if (controlsRef.current) {
@@ -433,7 +443,7 @@ const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORM
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
         <Suspense fallback={null}>
-           <PhotoOrnaments state={sceneState} />
+           <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} />
            <ChristmasElements state={sceneState} />
            <FairyLights state={sceneState} />
            <TopStar state={sceneState} />
@@ -523,7 +533,7 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
 
         onStatus('请允许使用摄像头…');
         if (!navigator.mediaDevices?.getUserMedia) {
-          onStatus('手势不可用，可继续触摸/鼠标操作');
+          onStatus('手势不可用 · 仍可点击照片查看');
           return;
         }
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
@@ -539,7 +549,7 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
         }
       } catch (err) {
         console.warn('Gesture setup failed:', err);
-        if (!cancelled) onStatus('手势不可用，可继续触摸/鼠标操作');
+        if (!cancelled) onStatus('手势不可用 · 仍可点击照片查看');
       }
     };
 
@@ -559,15 +569,34 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
   );
 };
 
+// --- Holly corner ornament ---
+const HollySprig = ({ position }: { position: 'tl' | 'tr' | 'bl' | 'br' }) => (
+  <svg
+    className={`photo-lightbox-holly photo-lightbox-holly-${position}`}
+    viewBox="0 0 100 100"
+    aria-hidden="true"
+  >
+    <path d="M4 6C25 1 51 4 72 17C56 24 37 32 21 43C15 33 9 19 4 6Z" fill="#1f6a39" />
+    <path d="M4 6C20 19 33 39 38 66C27 57 14 37 4 18Z" fill="#2d884d" />
+    <path d="M26 24C43 26 57 38 64 56C51 47 37 43 23 45C24 38 25 31 26 24Z" fill="#17562e" />
+    <path d="M2 2C20 18 36 34 52 48" fill="none" stroke="#d8b15a" strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="37" cy="31" r="6.5" fill="#c62828" />
+    <circle cx="47" cy="39" r="5.5" fill="#e53935" />
+    <circle cx="33" cy="44" r="5" fill="#b71c1c" />
+    <path d="M35.5 29.5l3 3M45.5 37.5l3 3" stroke="#ffd7a0" strokeWidth="1" strokeLinecap="round" opacity="0.7" />
+  </svg>
+);
+
 // --- App Entry ---
 export default function GrandTreeApp() {
   const [sceneState, setSceneState] = useState<'CHAOS' | 'FORMED'>('CHAOS');
   const [rotationSpeed, setRotationSpeed] = useState(0);
-  const [aiStatus, setAiStatus] = useState('拖动旋转 · 双指/滚轮缩放');
+  const [aiStatus, setAiStatus] = useState('拖动旋转 · 点击照片查看 · 双指/滚轮缩放');
   const [debugMode, setDebugMode] = useState(false);
   const [gestureEnabled, setGestureEnabled] = useState(false);
   const [entered, setEntered] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
+  const [activePhoto, setActivePhoto] = useState<number | null>(null);
 
   const openSite = () => {
     if (isOpening) return;
@@ -575,11 +604,20 @@ export default function GrandTreeApp() {
     window.setTimeout(() => setEntered(true), 900);
   };
 
+  useEffect(() => {
+    if (activePhoto === null) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setActivePhoto(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [activePhoto]);
+
   return (
     <div className="tree-app">
       <div className="tree-canvas">
         <Canvas dpr={DPR} gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: true }} shadows={!IS_MOBILE}>
-          <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} />
+          <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} onPhotoClick={setActivePhoto} />
         </Canvas>
       </div>
 
@@ -676,6 +714,50 @@ export default function GrandTreeApp() {
               点击此处打开
             </button>
             <p className="gate-hint">轻触屏幕，收下这份圣诞惊喜</p>
+          </div>
+        </div>
+      )}
+
+      {activePhoto !== null && (
+        <div
+          className="photo-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`查看照片 ${activePhoto + 1}`}
+          onClick={() => setActivePhoto(null)}
+        >
+          <button
+            className="photo-lightbox-close"
+            type="button"
+            aria-label="关闭照片"
+            onClick={(event) => {
+              event.stopPropagation();
+              setActivePhoto(null);
+            }}
+          >
+            ×
+          </button>
+          <div className="photo-lightbox-card" onClick={(event) => event.stopPropagation()}>
+            <HollySprig position="tl" />
+            <HollySprig position="tr" />
+            <HollySprig position="bl" />
+            <HollySprig position="br" />
+            <p className="photo-lightbox-kicker">
+              MERRY CHRISTMAS · {String(activePhoto + 1).padStart(2, '0')}
+            </p>
+            <p className="photo-lightbox-title">我们的回忆</p>
+            <div className="photo-lightbox-photo">
+              <img
+                src={bodyPhotoPaths[activePhoto]}
+                alt={`我们的回忆 ${activePhoto + 1}`}
+                draggable={false}
+              />
+            </div>
+            <div className="photo-lightbox-footer">
+              <span aria-hidden="true">✦</span>
+              <span>{SUBTITLE}</span>
+              <span aria-hidden="true">✦</span>
+            </div>
           </div>
         </div>
       )}
