@@ -15,14 +15,24 @@ import * as THREE from 'three';
 import { MathUtils } from 'three';
 import * as random from 'maath/random';
 import { GestureRecognizer, FilesetResolver, DrawingUtils } from "@mediapipe/tasks-vision";
+import './App.css';
 
-// --- 动态生成照片列表 (top.jpg + 1.jpg 到 31.jpg) ---
-const TOTAL_NUMBERED_PHOTOS = 31;
-// 修改：将 top.jpg 加入到数组开头
-const bodyPhotoPaths = [
-  '/photos/top.jpg',
-  ...Array.from({ length: TOTAL_NUMBERED_PHOTOS }, (_, i) => `/photos/${i + 1}.jpg`)
-];
+// --- 动态生成照片列表 (1.jpg 到 10.jpg) ---
+const TOTAL_NUMBERED_PHOTOS = 10;
+const BASE_URL = import.meta.env.BASE_URL;
+const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+const DPR: [number, number] = IS_MOBILE ? [1, 1.5] : [1, 2];
+
+const TITLE = 'Merry Christmas';
+const SUBTITLE = '傻瓜陈金鱼';
+
+/** 生成兼容 GitHub Pages 子路径的资源地址。 */
+const assetPath = (path: string) => `${BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+
+const bodyPhotoPaths = Array.from(
+  { length: TOTAL_NUMBERED_PHOTOS },
+  (_, i) => assetPath(`photos/${i + 1}.jpg`)
+);
 
 // --- 视觉配置 ---
 const CONFIG = {
@@ -42,10 +52,10 @@ const CONFIG = {
     candyColors: ['#FF0000', '#FFFFFF']
   },
   counts: {
-    foliage: 15000,
-    ornaments: 300,   // 拍立得照片数量
-    elements: 200,    // 圣诞元素数量
-    lights: 400       // 彩灯数量
+    foliage: IS_MOBILE ? 10000 : 15000,
+    ornaments: TOTAL_NUMBERED_PHOTOS, // 只挂 10 张照片
+    elements: IS_MOBILE ? 70 : 160,   // 圣诞元素数量
+    lights: IS_MOBILE ? 200 : 320     // 彩灯数量
   },
   tree: { height: 22, radius: 9 }, // 树体尺寸
   photos: {
@@ -135,14 +145,16 @@ const PhotoOrnaments = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   const data = useMemo(() => {
     return new Array(count).fill(0).map((_, i) => {
       const chaosPos = new THREE.Vector3((Math.random()-0.5)*70, (Math.random()-0.5)*70, (Math.random()-0.5)*70);
-      const h = CONFIG.tree.height; const y = (Math.random() * h) - (h / 2);
+      const h = CONFIG.tree.height;
+      // 10 张照片沿树身分层错开，避免挤在一起或埋进树叶里。
+      const normalizedY = 0.08 + ((i + 0.5) / count) * 0.8;
+      const y = normalizedY * h - (h / 2);
       const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - (y + (h/2)) / h)) + 0.5;
-      const theta = Math.random() * Math.PI * 2;
+      const currentRadius = (rBase * (1 - normalizedY)) + 0.9;
+      const theta = i * Math.PI * 2 * 0.61803398875 + 0.7;
       const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
 
-      const isBig = Math.random() < 0.2;
-      const baseScale = isBig ? 2.2 : 0.8 + Math.random() * 0.6;
+      const baseScale = 1.3 + Math.random() * 0.5;
       const weight = 0.8 + Math.random() * 1.2;
       const borderColor = CONFIG.colors.borders[Math.floor(Math.random() * CONFIG.colors.borders.length)];
 
@@ -395,8 +407,8 @@ const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORM
       <OrbitControls ref={controlsRef} enablePan={false} enableZoom={true} minDistance={30} maxDistance={120} autoRotate={rotationSpeed === 0 && sceneState === 'FORMED'} autoRotateSpeed={0.3} maxPolarAngle={Math.PI / 1.7} />
 
       <color attach="background" args={['#000300']} />
-      <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
-      <Environment preset="night" background={false} />
+      <Stars radius={100} depth={50} count={IS_MOBILE ? 2500 : 5000} factor={4} saturation={0} fade speed={1} />
+      <Environment files={assetPath('hdri/night.hdr')} background={false} />
 
       <ambientLight intensity={0.4} color="#003311" />
       <pointLight position={[30, 30, 30]} intensity={100} color={CONFIG.colors.warmLight} />
@@ -411,11 +423,11 @@ const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORM
            <FairyLights state={sceneState} />
            <TopStar state={sceneState} />
         </Suspense>
-        <Sparkles count={600} scale={50} size={8} speed={0.4} opacity={0.4} color={CONFIG.colors.silver} />
+        <Sparkles count={IS_MOBILE ? 250 : 600} scale={50} size={8} speed={0.4} opacity={0.4} color={CONFIG.colors.silver} />
       </group>
 
       <EffectComposer>
-        <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={1.5} radius={0.5} mipmapBlur />
+        <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={IS_MOBILE ? 1.25 : 1.5} radius={0.5} mipmapBlur />
         <Vignette eskil={false} offset={0.1} darkness={1.2} />
       </EffectComposer>
     </>
@@ -427,73 +439,102 @@ const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORM
 const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const debugRef = useRef(debugMode);
+  debugRef.current = debugMode;
 
   useEffect(() => {
-    let gestureRecognizer: GestureRecognizer;
-    let requestRef: number;
-
-    const setup = async () => {
-      onStatus("DOWNLOADING AI...");
-      try {
-        const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
-        gestureRecognizer = await GestureRecognizer.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          numHands: 1
-        });
-        onStatus("REQUESTING CAMERA...");
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            videoRef.current.play();
-            onStatus("AI READY: SHOW HAND");
-            predictWebcam();
-          }
-        } else {
-            onStatus("ERROR: CAMERA PERMISSION DENIED");
-        }
-      } catch (err: any) {
-        onStatus(`ERROR: ${err.message || 'MODEL FAILED'}`);
-      }
-    };
+    let gestureRecognizer: GestureRecognizer | null = null;
+    let requestRef = 0;
+    let stream: MediaStream | null = null;
+    let cancelled = false;
 
     const predictWebcam = () => {
-      if (gestureRecognizer && videoRef.current && canvasRef.current) {
-        if (videoRef.current.videoWidth > 0) {
-            const results = gestureRecognizer.recognizeForVideo(videoRef.current, Date.now());
-            const ctx = canvasRef.current.getContext("2d");
-            if (ctx && debugMode) {
-                ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-                canvasRef.current.width = videoRef.current.videoWidth; canvasRef.current.height = videoRef.current.videoHeight;
-                if (results.landmarks) for (const landmarks of results.landmarks) {
-                        const drawingUtils = new DrawingUtils(ctx);
-                        drawingUtils.drawConnectors(landmarks, GestureRecognizer.HAND_CONNECTIONS, { color: "#FFD700", lineWidth: 2 });
-                        drawingUtils.drawLandmarks(landmarks, { color: "#FF0000", lineWidth: 1 });
-                }
-            } else if (ctx && !debugMode) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      if (cancelled) return;
+      requestRef = requestAnimationFrame(predictWebcam);
+      if (!gestureRecognizer || !videoRef.current || !canvasRef.current) return;
+      if (videoRef.current.videoWidth <= 0) return;
 
-            if (results.gestures.length > 0) {
-              const name = results.gestures[0][0].categoryName; const score = results.gestures[0][0].score;
-              if (score > 0.4) {
-                 if (name === "Open_Palm") onGesture("CHAOS"); if (name === "Closed_Fist") onGesture("FORMED");
-                 if (debugMode) onStatus(`DETECTED: ${name}`);
-              }
-              if (results.landmarks.length > 0) {
-                const speed = (0.5 - results.landmarks[0][0].x) * 0.15;
-                onMove(Math.abs(speed) > 0.01 ? speed : 0);
-              }
-            } else { onMove(0); if (debugMode) onStatus("AI READY: NO HAND"); }
+      const results = gestureRecognizer.recognizeForVideo(videoRef.current, Date.now());
+      const ctx = canvasRef.current.getContext('2d');
+      if (ctx) {
+        if (debugRef.current) {
+          canvasRef.current.width = videoRef.current.videoWidth;
+          canvasRef.current.height = videoRef.current.videoHeight;
+          const drawingUtils = new DrawingUtils(ctx);
+          if (results.landmarks) {
+            for (const landmarks of results.landmarks) {
+              drawingUtils.drawConnectors(landmarks, GestureRecognizer.HAND_CONNECTIONS, { color: '#FFD700', lineWidth: 2 });
+              drawingUtils.drawLandmarks(landmarks, { color: '#FF0000', lineWidth: 1 });
+            }
+          }
+        } else {
+          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
         }
-        requestRef = requestAnimationFrame(predictWebcam);
+      }
+
+      if (results.gestures.length > 0) {
+        const name = results.gestures[0][0].categoryName;
+        const score = results.gestures[0][0].score;
+        if (score > 0.4) {
+          if (name === 'Open_Palm') onGesture('CHAOS');
+          if (name === 'Closed_Fist') onGesture('FORMED');
+          if (debugRef.current) {
+            onStatus(name === 'Open_Palm' ? '识别到：张开手掌' : name === 'Closed_Fist' ? '识别到：握拳' : `识别到：${name}`);
+          }
+        }
+        if (results.landmarks.length > 0) {
+          const speed = (0.5 - results.landmarks[0][0].x) * 0.15;
+          onMove(Math.abs(speed) > 0.01 ? speed : 0);
+        }
+      } else {
+        onMove(0);
+        if (debugRef.current) onStatus('手势已就绪 · 举起手试试');
       }
     };
+
+    const setup = async () => {
+      onStatus('手势模型加载中…');
+      try {
+        const vision = await FilesetResolver.forVisionTasks(assetPath('mediapipe/wasm'));
+        gestureRecognizer = await GestureRecognizer.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: assetPath('mediapipe/gesture_recognizer.task'),
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1
+        });
+        if (cancelled) return;
+
+        onStatus('请允许使用摄像头…');
+        if (!navigator.mediaDevices?.getUserMedia) {
+          onStatus('手势不可用，可继续触摸/鼠标操作');
+          return;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+          onStatus('手势已就绪 · 举起手试试');
+          predictWebcam();
+        }
+      } catch (err) {
+        console.warn('Gesture setup failed:', err);
+        if (!cancelled) onStatus('手势不可用，可继续触摸/鼠标操作');
+      }
+    };
+
     setup();
-    return () => cancelAnimationFrame(requestRef);
-  }, [onGesture, onMove, onStatus, debugMode]);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(requestRef);
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [onGesture, onMove, onStatus]);
 
   return (
     <>
@@ -505,49 +546,70 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
 
 // --- App Entry ---
 export default function GrandTreeApp() {
-  const [sceneState, setSceneState] = useState<'CHAOS' | 'FORMED'>('CHAOS');
+  const [sceneState, setSceneState] = useState<'CHAOS' | 'FORMED'>('FORMED');
   const [rotationSpeed, setRotationSpeed] = useState(0);
-  const [aiStatus, setAiStatus] = useState("INITIALIZING...");
+  const [aiStatus, setAiStatus] = useState('拖动旋转 · 双指/滚轮缩放');
   const [debugMode, setDebugMode] = useState(false);
+  const [gestureEnabled, setGestureEnabled] = useState(false);
 
   return (
-    <div style={{ width: '100vw', height: '100vh', backgroundColor: '#000', position: 'relative', overflow: 'hidden' }}>
-      <div style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0, zIndex: 1 }}>
-        <Canvas dpr={[1, 2]} gl={{ toneMapping: THREE.ReinhardToneMapping }} shadows>
-            <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} />
+    <div className="tree-app">
+      <div className="tree-canvas">
+        <Canvas dpr={DPR} gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: true }} shadows={!IS_MOBILE}>
+          <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} />
         </Canvas>
       </div>
-      <GestureController onGesture={setSceneState} onMove={setRotationSpeed} onStatus={setAiStatus} debugMode={debugMode} />
 
-      {/* UI - Stats */}
-      <div style={{ position: 'absolute', bottom: '30px', left: '40px', color: '#888', zIndex: 10, fontFamily: 'sans-serif', userSelect: 'none' }}>
-        <div style={{ marginBottom: '15px' }}>
-          <p style={{ fontSize: '10px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>Memories</p>
-          <p style={{ fontSize: '24px', color: '#FFD700', fontWeight: 'bold', margin: 0 }}>
-            {CONFIG.counts.ornaments.toLocaleString()} <span style={{ fontSize: '10px', color: '#555', fontWeight: 'normal' }}>POLAROIDS</span>
+      <header className="tree-title">
+        <h1>{TITLE}</h1>
+        <p>{SUBTITLE}</p>
+      </header>
+
+      {gestureEnabled && (
+        <GestureController
+          onGesture={setSceneState}
+          onMove={setRotationSpeed}
+          onStatus={setAiStatus}
+          debugMode={debugMode}
+        />
+      )}
+
+      <div className="stats-panel" aria-hidden="true">
+        <div>
+          <p className="stat-label">Memories</p>
+          <p className="stat-value gold">
+            {CONFIG.counts.ornaments} <span className="stat-unit">PHOTOS</span>
           </p>
         </div>
         <div>
-          <p style={{ fontSize: '10px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>Foliage</p>
-          <p style={{ fontSize: '24px', color: '#004225', fontWeight: 'bold', margin: 0 }}>
-            {(CONFIG.counts.foliage / 1000).toFixed(0)}K <span style={{ fontSize: '10px', color: '#555', fontWeight: 'normal' }}>EMERALD NEEDLES</span>
+          <p className="stat-label">Foliage</p>
+          <p className="stat-value green">
+            {(CONFIG.counts.foliage / 1000).toFixed(0)}K <span className="stat-unit">PARTICLES</span>
           </p>
         </div>
       </div>
 
-      {/* UI - Buttons */}
-      <div style={{ position: 'absolute', bottom: '30px', right: '40px', zIndex: 10, display: 'flex', gap: '10px' }}>
-        <button onClick={() => setDebugMode(!debugMode)} style={{ padding: '12px 15px', backgroundColor: debugMode ? '#FFD700' : 'rgba(0,0,0,0.5)', border: '1px solid #FFD700', color: debugMode ? '#000' : '#FFD700', fontFamily: 'sans-serif', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
-           {debugMode ? 'HIDE DEBUG' : '🛠 DEBUG'}
-        </button>
-        <button onClick={() => setSceneState(s => s === 'CHAOS' ? 'FORMED' : 'CHAOS')} style={{ padding: '12px 30px', backgroundColor: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255, 215, 0, 0.5)', color: '#FFD700', fontFamily: 'serif', fontSize: '14px', fontWeight: 'bold', letterSpacing: '3px', textTransform: 'uppercase', cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
-           {sceneState === 'CHAOS' ? 'Assemble Tree' : 'Disperse'}
-        </button>
-      </div>
+      <div className={`ai-status${aiStatus.includes('不可用') ? ' error' : ''}`}>{aiStatus}</div>
 
-      {/* UI - AI Status */}
-      <div style={{ position: 'absolute', top: '20px', left: '50%', transform: 'translateX(-50%)', color: aiStatus.includes('ERROR') ? '#FF0000' : 'rgba(255, 215, 0, 0.4)', fontSize: '10px', letterSpacing: '2px', zIndex: 10, background: 'rgba(0,0,0,0.5)', padding: '4px 8px', borderRadius: '4px' }}>
-        {aiStatus}
+      <div className="controls-panel">
+        {!gestureEnabled ? (
+          <button className="control-btn ghost" type="button" onClick={() => setGestureEnabled(true)}>
+            开启手势
+          </button>
+        ) : (
+          !IS_MOBILE && (
+            <button className="control-btn ghost desktop-only" type="button" onClick={() => setDebugMode((value) => !value)}>
+              {debugMode ? '关闭调试' : '手势调试'}
+            </button>
+          )
+        )}
+        <button
+          className="control-btn primary"
+          type="button"
+          onClick={() => setSceneState((state) => (state === 'FORMED' ? 'CHAOS' : 'FORMED'))}
+        >
+          {sceneState === 'FORMED' ? '散开成星云' : '聚成圣诞树'}
+        </button>
       </div>
     </div>
   );
