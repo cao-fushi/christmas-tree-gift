@@ -24,7 +24,7 @@ const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia('(pointer: 
 const DPR: [number, number] = IS_MOBILE ? [1, 1.5] : [1, 2];
 
 const TITLE = 'Merry Christmas';
-const SUBTITLE = '傻瓜陈金鱼';
+const SUBTITLE = '傻瓜陈锦鱼';
 
 /** 生成兼容 GitHub Pages 子路径的资源地址。 */
 const assetPath = (path: string) => `${BASE_URL.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
@@ -33,6 +33,19 @@ const bodyPhotoPaths = Array.from(
   { length: TOTAL_NUMBERED_PHOTOS },
   (_, i) => assetPath(`photos/${i + 1}.jpg`)
 );
+
+const OPENING_SNOWFLAKES = Array.from({ length: 26 }, (_, index) => {
+  const a = Math.abs(Math.sin((index + 1) * 12.9898)) % 1;
+  const b = Math.abs(Math.sin((index + 1) * 78.233)) % 1;
+  const c = Math.abs(Math.sin((index + 1) * 37.719)) % 1;
+  return {
+    left: `${a * 100}%`,
+    delay: `${-b * 18}s`,
+    duration: `${11 + c * 12}s`,
+    size: `${3 + c * 6}px`,
+    opacity: 0.25 + a * 0.55,
+  };
+});
 
 // --- 视觉配置 ---
 const CONFIG = {
@@ -83,7 +96,7 @@ const FoliageMaterial = shaderMaterial(
   `uniform vec3 uColor; varying float vMix;
   void main() {
     float r = distance(gl_PointCoord, vec2(0.5)); if (r > 0.5) discard;
-    vec3 finalColor = mix(uColor * 0.3, uColor * 1.2, vMix);
+    vec3 finalColor = mix(uColor * 0.55, uColor * 1.2, vMix);
     gl_FragColor = vec4(finalColor, 1.0);
   }`
 );
@@ -329,7 +342,9 @@ const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
       const mesh = child as THREE.Mesh;
       mesh.position.copy(objData.currentPos);
       const intensity = (Math.sin(time * objData.speed + objData.timeOffset) + 1) / 2;
-      if (mesh.material) { (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = isFormed ? 3 + intensity * 4 : 0; }
+      if (mesh.material) {
+        (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = isFormed ? 3 + intensity * 4 : 0.8 + intensity * 1.6;
+      }
     });
   });
 
@@ -546,11 +561,19 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
 
 // --- App Entry ---
 export default function GrandTreeApp() {
-  const [sceneState, setSceneState] = useState<'CHAOS' | 'FORMED'>('FORMED');
+  const [sceneState, setSceneState] = useState<'CHAOS' | 'FORMED'>('CHAOS');
   const [rotationSpeed, setRotationSpeed] = useState(0);
   const [aiStatus, setAiStatus] = useState('拖动旋转 · 双指/滚轮缩放');
   const [debugMode, setDebugMode] = useState(false);
   const [gestureEnabled, setGestureEnabled] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
+
+  const openSite = () => {
+    if (isOpening) return;
+    setIsOpening(true);
+    window.setTimeout(() => setEntered(true), 900);
+  };
 
   return (
     <div className="tree-app">
@@ -611,6 +634,51 @@ export default function GrandTreeApp() {
           {sceneState === 'FORMED' ? '散开成星云' : '聚成圣诞树'}
         </button>
       </div>
+
+      {!entered && (
+        <div
+          className={`gate-overlay${isOpening ? ' leaving' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="圣诞惊喜开场"
+          onClick={openSite}
+        >
+          <div className="gate-snow" aria-hidden="true">
+            {OPENING_SNOWFLAKES.map((flake, index) => (
+              <span
+                key={index}
+                style={{
+                  left: flake.left,
+                  animationDelay: flake.delay,
+                  animationDuration: flake.duration,
+                  width: flake.size,
+                  height: flake.size,
+                  opacity: flake.opacity,
+                }}
+              />
+            ))}
+          </div>
+          <div className="gate-glow" aria-hidden="true" />
+          <div className="gate-content">
+            <p className="gate-kicker">DECEMBER 25 · CHRISTMAS</p>
+            <p className="gate-title">{TITLE}</p>
+            <p className="gate-name">{SUBTITLE}</p>
+            <span className="gate-divider" aria-hidden="true" />
+            <button
+              className="gate-open-btn"
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                openSite();
+              }}
+            >
+              <span className="gate-star" aria-hidden="true">✦</span>
+              点击此处打开
+            </button>
+            <p className="gate-hint">轻触屏幕，收下这份圣诞惊喜</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
