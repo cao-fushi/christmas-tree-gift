@@ -2,6 +2,8 @@
 
 一个基于 **React + Three.js (R3F) + MediaPipe** 的交互式 3D 圣诞树礼物页面，改编自 [moleculemmeng020425/christmas-tree](https://github.com/moleculemmeng020425/christmas-tree)。
 
+**在线访问：** <https://cao-fushi.github.io/christmas-tree-gift/>
+
 ![preview](public/preview.png)
 
 ## ✨ 页面特点
