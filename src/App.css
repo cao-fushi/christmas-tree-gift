@@ -792,6 +792,16 @@
   letter-spacing: 0.16em;
 }
 
+/* 手机端关闭 backdrop-filter，避免 WebGL 画布与毛玻璃合成产生闪烁 */
+@media (max-width: 720px) {
+  .control-btn,
+  .photo-lightbox,
+  .photo-lightbox-close {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 .photo-lightbox-footer-name {
   text-align: center;
   white-space: nowrap;

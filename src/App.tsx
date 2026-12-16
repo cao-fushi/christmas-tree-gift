@@ -20,8 +20,12 @@ import './App.css';
 // --- 动态生成照片列表 (1.jpg 到 6.jpg) ---
 const TOTAL_NUMBERED_PHOTOS = 6;
 const BASE_URL = import.meta.env.BASE_URL;
-const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-const DPR: [number, number] = IS_MOBILE ? [1, 1.5] : [1, 2];
+const IS_MOBILE =
+  typeof window !== 'undefined' &&
+  (window.matchMedia('(pointer: coarse)').matches ||
+    window.innerWidth <= 720 ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+const DPR: [number, number] = IS_MOBILE ? [1, 1.35] : [1, 2];
 
 const TITLE = 'Merry Christmas';
 const SUBTITLE = '傻瓜陈锦鱼';
@@ -751,7 +755,7 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
       </group>
       <Snowfall />
 
-      <EffectComposer>
+      <EffectComposer multisampling={IS_MOBILE ? 0 : 8}>
         <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={IS_MOBILE ? 1.25 : 1.5} radius={0.5} mipmapBlur />
         <Vignette eskil={false} offset={0.1} darkness={1.2} />
       </EffectComposer>
@@ -963,11 +967,28 @@ export default function GrandTreeApp() {
   const [leaving, setLeaving] = useState(false);
   const [entered, setEntered] = useState(false);
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
+  const [musicOn, setMusicOn] = useState(false);
   const loadingStartedAt = useRef(0);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const startMusic = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = 0.55;
+    void audio.play().catch(() => setMusicOn(false));
+  }, []);
+
+  const toggleMusic = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) startMusic();
+    else audio.pause();
+  };
 
   const openSite = () => {
     if (loading) return;
+    startMusic();
     loadingStartedAt.current = performance.now();
     setLoading(true);
   };
@@ -1000,9 +1021,29 @@ export default function GrandTreeApp() {
 
   return (
     <div className={`tree-app${leaving ? ' is-entered' : ''}`}>
+      <audio
+        ref={audioRef}
+        src={assetPath('audio/christmas.mp3')}
+        loop
+        preload="auto"
+        playsInline
+        onPlay={() => setMusicOn(true)}
+        onPause={() => setMusicOn(false)}
+      />
+
       {loading && (
         <div className="tree-canvas">
-          <Canvas dpr={DPR} gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: true }} shadows={!IS_MOBILE}>
+          <Canvas
+            dpr={DPR}
+            gl={{
+              alpha: false,
+              antialias: !IS_MOBILE,
+              toneMapping: THREE.ReinhardToneMapping,
+              powerPreference: IS_MOBILE ? 'default' : 'high-performance',
+            }}
+            shadows={!IS_MOBILE}
+            resize={{ scroll: false }}
+          >
             <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} onPhotoClick={setActivePhoto} />
             <SceneReadyProbe onReady={() => setSceneReady(true)} />
           </Canvas>
@@ -1041,6 +1082,14 @@ export default function GrandTreeApp() {
       <div className={`ai-status${aiStatus.includes('不可用') ? ' error' : ''}`}>{aiStatus}</div>
 
       <div className="controls-panel">
+        <button
+          className="control-btn ghost"
+          type="button"
+          onClick={toggleMusic}
+          aria-pressed={musicOn}
+        >
+          {musicOn ? '关闭音乐' : '开启音乐'}
+        </button>
         {!gestureEnabled ? (
           <button className="control-btn ghost" type="button" onClick={() => setGestureEnabled(true)}>
             开启手势

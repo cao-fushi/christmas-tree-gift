@@ -11,6 +11,8 @@ body,
 }
 
 html {
+  overflow: hidden;
+  overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
 }
 
