@@ -14,7 +14,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { MathUtils } from 'three';
 import * as random from 'maath/random';
-import { GestureRecognizer, FilesetResolver, DrawingUtils } from "@mediapipe/tasks-vision";
+import type { GestureRecognizer } from '@mediapipe/tasks-vision';
 import './App.css';
 
 // --- 动态生成照片列表 (1.jpg 到 10.jpg) ---
@@ -51,23 +51,23 @@ const OPENING_SNOWFLAKES = Array.from({ length: 26 }, (_, index) => {
 const CONFIG = {
   colors: {
     emerald: '#004225', // 纯正祖母绿
-    gold: '#FFD700',
-    silver: '#ECEFF1',
-    red: '#D32F2F',
-    green: '#2E7D32',
-    white: '#FFFFFF',   // 纯白色
-    warmLight: '#FFD54F',
-    lights: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00'], // 彩灯
-    // 拍立得边框颜色池 (复古柔和色系)
-    borders: ['#FFFAF0', '#F0E68C', '#E6E6FA', '#FFB6C1', '#98FB98', '#87CEFA', '#FFDAB9'],
+    gold: '#FFD966',
+    silver: '#F3EEE3',
+    red: '#C62828',
+    green: '#1B7A43',
+    white: '#FFF9EF',   // 暖白
+    warmLight: '#FFE3A3',
+    lights: ['#FFD966', '#FF4D4D', '#FFF1CC', '#4CD97B'], // 香槟金、暖红、暖白、松绿
+    // 拍立得边框颜色池（奶油香槟色系）
+    borders: ['#FFF6E3', '#F3DEAE', '#E8C88F', '#F9EFD9', '#D9BE86', '#F7E7C6'],
     // 圣诞元素颜色
-    giftColors: ['#D32F2F', '#FFD700', '#1976D2', '#2E7D32'],
-    candyColors: ['#FF0000', '#FFFFFF']
+    giftColors: ['#B71C1C', '#E8BF6A', '#1D6B3F', '#F2E2C4'],
+    candyColors: ['#C62828', '#FFF9EF']
   },
   counts: {
     foliage: IS_MOBILE ? 10000 : 15000,
     ornaments: TOTAL_NUMBERED_PHOTOS, // 只挂 10 张照片
-    elements: IS_MOBILE ? 70 : 160,   // 圣诞元素数量
+    elements: IS_MOBILE ? 50 : 120,   // 圣诞元素数量
     lights: IS_MOBILE ? 200 : 320     // 彩灯数量
   },
   tree: { height: 22, radius: 9 }, // 树体尺寸
@@ -163,11 +163,11 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
       const normalizedY = 0.08 + ((i + 0.5) / count) * 0.8;
       const y = normalizedY * h - (h / 2);
       const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - normalizedY)) + 0.9;
+      const currentRadius = (rBase * (1 - normalizedY)) + 1.05;
       const theta = i * Math.PI * 2 * 0.61803398875 + 0.7;
       const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
 
-      const baseScale = 1.3 + Math.random() * 0.5;
+      const baseScale = 1.45 + Math.random() * 0.45;
       const weight = 0.8 + Math.random() * 1.2;
       const borderColor = CONFIG.colors.borders[Math.floor(Math.random() * CONFIG.colors.borders.length)];
 
@@ -290,9 +290,9 @@ const ChristmasElements = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 
       const type = Math.floor(Math.random() * 3);
       let color; let scale = 1;
-      if (type === 0) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.8 + Math.random() * 0.4; }
-      else if (type === 1) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.6 + Math.random() * 0.4; }
-      else { color = Math.random() > 0.5 ? CONFIG.colors.red : CONFIG.colors.white; scale = 0.7 + Math.random() * 0.3; }
+      if (type === 0) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.7 + Math.random() * 0.3; }
+      else if (type === 1) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.55 + Math.random() * 0.3; }
+      else { color = Math.random() > 0.5 ? CONFIG.colors.red : CONFIG.colors.white; scale = 0.62 + Math.random() * 0.25; }
 
       const rotationSpeed = { x: (Math.random()-0.5)*2.0, y: (Math.random()-0.5)*2.0, z: (Math.random()-0.5)*2.0 };
       return { type, chaosPos, targetPos, color, scale, currentPos: chaosPos.clone(), chaosRotation: new THREE.Euler(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI), rotationSpeed };
@@ -484,6 +484,7 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
 
   useEffect(() => {
     let gestureRecognizer: GestureRecognizer | null = null;
+    let visionLib: typeof import('@mediapipe/tasks-vision') | null = null;
     let requestRef = 0;
     let stream: MediaStream | null = null;
     let cancelled = false;
@@ -500,11 +501,13 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
         if (debugRef.current) {
           canvasRef.current.width = videoRef.current.videoWidth;
           canvasRef.current.height = videoRef.current.videoHeight;
-          const drawingUtils = new DrawingUtils(ctx);
-          if (results.landmarks) {
-            for (const landmarks of results.landmarks) {
-              drawingUtils.drawConnectors(landmarks, GestureRecognizer.HAND_CONNECTIONS, { color: '#FFD700', lineWidth: 2 });
-              drawingUtils.drawLandmarks(landmarks, { color: '#FF0000', lineWidth: 1 });
+          if (visionLib) {
+            const drawingUtils = new visionLib.DrawingUtils(ctx);
+            if (results.landmarks) {
+              for (const landmarks of results.landmarks) {
+                drawingUtils.drawConnectors(landmarks, visionLib.GestureRecognizer.HAND_CONNECTIONS, { color: '#FFD700', lineWidth: 2 });
+                drawingUtils.drawLandmarks(landmarks, { color: '#FF0000', lineWidth: 1 });
+              }
             }
           }
         } else {
@@ -535,8 +538,9 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
     const setup = async () => {
       onStatus('手势模型加载中…');
       try {
-        const vision = await FilesetResolver.forVisionTasks(assetPath('mediapipe/wasm'));
-        gestureRecognizer = await GestureRecognizer.createFromOptions(vision, {
+        visionLib = await import('@mediapipe/tasks-vision');
+        const vision = await visionLib.FilesetResolver.forVisionTasks(assetPath('mediapipe/wasm'));
+        gestureRecognizer = await visionLib.GestureRecognizer.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: assetPath('mediapipe/gesture_recognizer.task'),
             delegate: 'GPU'
@@ -658,6 +662,7 @@ export default function GrandTreeApp() {
   const [entered, setEntered] = useState(false);
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
   const loadingStartedAt = useRef(0);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const openSite = () => {
     if (loading) return;
@@ -667,6 +672,13 @@ export default function GrandTreeApp() {
 
   const finishLoading = useCallback(() => setLeaving(true), []);
 
+  const stepPhoto = useCallback((delta: number) => {
+    setActivePhoto((current) => {
+      if (current === null) return current;
+      return (current + delta + TOTAL_NUMBERED_PHOTOS) % TOTAL_NUMBERED_PHOTOS;
+    });
+  }, []);
+
   useEffect(() => {
     if (!leaving) return;
     const timer = window.setTimeout(() => setEntered(true), 900);
@@ -675,15 +687,17 @@ export default function GrandTreeApp() {
 
   useEffect(() => {
     if (activePhoto === null) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setActivePhoto(null);
+      else if (event.key === 'ArrowLeft') stepPhoto(-1);
+      else if (event.key === 'ArrowRight') stepPhoto(1);
     };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [activePhoto]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activePhoto, stepPhoto]);
 
   return (
-    <div className="tree-app">
+    <div className={`tree-app${leaving ? ' is-entered' : ''}`}>
       {loading && (
         <div className="tree-canvas">
           <Canvas dpr={DPR} gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: true }} shadows={!IS_MOBILE}>
@@ -821,26 +835,65 @@ export default function GrandTreeApp() {
           >
             ×
           </button>
-          <div className="photo-lightbox-card" onClick={(event) => event.stopPropagation()}>
+          <div
+            className="photo-lightbox-card"
+            onClick={(event) => event.stopPropagation()}
+            onTouchStart={(event) => {
+              const touch = event.touches[0];
+              if (touch) swipeStart.current = { x: touch.clientX, y: touch.clientY };
+            }}
+            onTouchEnd={(event) => {
+              const start = swipeStart.current;
+              swipeStart.current = null;
+              const touch = event.changedTouches[0];
+              if (!start || !touch) return;
+              const dx = touch.clientX - start.x;
+              const dy = touch.clientY - start.y;
+              if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                stepPhoto(dx > 0 ? -1 : 1);
+              }
+            }}
+          >
             <HollySprig position="tl" />
             <HollySprig position="tr" />
             <HollySprig position="bl" />
             <HollySprig position="br" />
             <p className="photo-lightbox-kicker">
-              MERRY CHRISTMAS · {String(activePhoto + 1).padStart(2, '0')}
+              MERRY CHRISTMAS · {String(activePhoto + 1).padStart(2, '0')} / {TOTAL_NUMBERED_PHOTOS}
             </p>
             <p className="photo-lightbox-title">我们的回忆</p>
             <div className="photo-lightbox-photo">
               <img
+                key={activePhoto}
                 src={bodyPhotoPaths[activePhoto]}
                 alt={`我们的回忆 ${activePhoto + 1}`}
                 draggable={false}
               />
             </div>
             <div className="photo-lightbox-footer">
-              <span aria-hidden="true">✦</span>
-              <span>{SUBTITLE}</span>
-              <span aria-hidden="true">✦</span>
+              <button
+                className="photo-lightbox-nav"
+                type="button"
+                aria-label="上一张照片"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  stepPhoto(-1);
+                }}
+              >
+                ‹
+              </button>
+              <span className="photo-lightbox-footer-name">{SUBTITLE}</span>
+              <button
+                className="photo-lightbox-nav"
+                type="button"
+                aria-label="下一张照片"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  stepPhoto(1);
+                }}
+              >
+                ›
+              </button>
             </div>
           </div>
         </div>
