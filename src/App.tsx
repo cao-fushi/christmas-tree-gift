@@ -8,7 +8,8 @@ import {
   shaderMaterial,
   Float,
   Stars,
-  Sparkles
+  Sparkles,
+  useTexture
 } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
@@ -169,51 +170,9 @@ const Foliage = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 
 // --- Component: Photo Ornaments (Double-Sided Polaroid) ---
 const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; onPhotoClick: (index: number) => void }) => {
+  const textures = useTexture(CONFIG.photos.body);
   const count = CONFIG.counts.ornaments;
   const groupRef = useRef<THREE.Group>(null);
-  const [textures, setTextures] = useState<Array<THREE.Texture | null>>(() =>
-    Array.from({ length: count }, () => null)
-  );
-
-  useEffect(() => {
-    let disposed = false;
-    const timers: number[] = [];
-    const createdTextures: THREE.Texture[] = [];
-
-    const loadPhoto = (index: number, attempt = 0) => {
-      const image = new Image();
-      image.decoding = 'async';
-      image.onload = () => {
-        if (disposed) return;
-        const texture = new THREE.Texture(image);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.needsUpdate = true;
-        createdTextures.push(texture);
-        setTextures((current) => {
-          const next = [...current];
-          next[index] = texture;
-          return next;
-        });
-      };
-      image.onerror = () => {
-        if (disposed) return;
-        if (attempt < 4) {
-          const timer = window.setTimeout(() => loadPhoto(index, attempt + 1), 1200 * (attempt + 1));
-          timers.push(timer);
-        }
-      };
-      const url = CONFIG.photos.body[index];
-      image.src = attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
-    };
-
-    CONFIG.photos.body.forEach((_, index) => loadPhoto(index));
-
-    return () => {
-      disposed = true;
-      timers.forEach((timer) => window.clearTimeout(timer));
-      createdTextures.forEach((texture) => texture.dispose());
-    };
-  }, []);
 
   const borderGeometry = useMemo(() => new THREE.PlaneGeometry(1.2, 1.5), []);
   const photoGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1.25), []);
@@ -243,7 +202,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
 
       return {
         chaosPos, targetPos, scale: baseScale, weight,
-        textureIndex: i % count,
+        textureIndex: i % textures.length,
         borderColor,
         currentPos: chaosPos.clone(),
         chaosRotation,
@@ -252,7 +211,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
         wobbleSpeed: 0.5 + Math.random() * 0.5
       };
     });
-  }, [count]);
+  }, [textures, count]);
 
   useFrame((stateObj, delta) => {
     if (!groupRef.current) return;
@@ -309,12 +268,9 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
           <group position={[0, 0, 0.015]}>
             <mesh geometry={photoGeometry}>
               <meshStandardMaterial
-                map={textures[obj.textureIndex] ?? undefined}
-                color={textures[obj.textureIndex] ? '#ffffff' : '#13251c'}
+                map={textures[obj.textureIndex]}
                 roughness={0.5} metalness={0}
-                emissive={textures[obj.textureIndex] ? CONFIG.colors.white : '#1b3b2a'}
-                emissiveMap={textures[obj.textureIndex] ?? undefined}
-                emissiveIntensity={textures[obj.textureIndex] ? 1.0 : 0.4}
+                emissive={CONFIG.colors.white} emissiveMap={textures[obj.textureIndex]} emissiveIntensity={1.0}
                 side={THREE.FrontSide}
               />
             </mesh>
@@ -326,12 +282,9 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
           <group position={[0, 0, -0.015]} rotation={[0, Math.PI, 0]}>
             <mesh geometry={photoGeometry}>
               <meshStandardMaterial
-                map={textures[obj.textureIndex] ?? undefined}
-                color={textures[obj.textureIndex] ? '#ffffff' : '#13251c'}
+                map={textures[obj.textureIndex]}
                 roughness={0.5} metalness={0}
-                emissive={textures[obj.textureIndex] ? CONFIG.colors.white : '#1b3b2a'}
-                emissiveMap={textures[obj.textureIndex] ?? undefined}
-                emissiveIntensity={textures[obj.textureIndex] ? 1.0 : 0.4}
+                emissive={CONFIG.colors.white} emissiveMap={textures[obj.textureIndex]} emissiveIntensity={1.0}
                 side={THREE.FrontSide}
               />
             </mesh>
@@ -903,7 +856,11 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
 
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
-        <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} />
+        <SceneAssetBoundary label="照片">
+          <Suspense fallback={null}>
+            <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} />
+          </Suspense>
+        </SceneAssetBoundary>
         <ChristmasElements state={sceneState} />
         <FairyLights state={sceneState} />
         <TopStar state={sceneState} />
@@ -1312,6 +1269,7 @@ export default function GrandTreeApp() {
           <div className="gate-content">
             <p className="gate-kicker">DECEMBER 25 · CHRISTMAS</p>
             <p className="gate-title">{TITLE}</p>
+            <p className="gate-name">{SUBTITLE}</p>
             <span className="gate-divider" aria-hidden="true" />
             <div className="gate-action">
               {!loading ? (
