@@ -53,22 +53,19 @@ const CONFIG = {
     emerald: '#004225', // 纯正祖母绿
     gold: '#FFD966',
     silver: '#F3EEE3',
-    red: '#C62828',
-    green: '#1B7A43',
     white: '#FFF9EF',   // 暖白
     warmLight: '#FFE3A3',
-    lights: ['#FFD966', '#FF4D4D', '#FFF1CC', '#4CD97B'], // 香槟金、暖红、暖白、松绿
+    lights: ['#FFD966', '#FFD966', '#FFD966', '#FFF1CC', '#FFF1CC', '#FFE3A3', '#FF4D4D', '#4CD97B'], // 香槟金为主，点缀暖白、暖红、松绿
     // 拍立得边框颜色池（奶油香槟色系）
     borders: ['#FFF6E3', '#F3DEAE', '#E8C88F', '#F9EFD9', '#D9BE86', '#F7E7C6'],
-    // 圣诞元素颜色
-    giftColors: ['#B71C1C', '#E8BF6A', '#1D6B3F', '#F2E2C4'],
-    candyColors: ['#C62828', '#FFF9EF']
+    // 圣诞球装饰颜色（金属球）
+    ornamentColors: ['#FFD966', '#FFD966', '#F2C45C', '#D9A441', '#C62828', '#B71C1C', '#FFF3D0', '#1F7A45']
   },
   counts: {
-    foliage: IS_MOBILE ? 10000 : 15000,
+    foliage: IS_MOBILE ? 12000 : 18000,
     ornaments: TOTAL_NUMBERED_PHOTOS, // 只挂 10 张照片
-    elements: IS_MOBILE ? 50 : 120,   // 圣诞元素数量
-    lights: IS_MOBILE ? 200 : 320     // 彩灯数量
+    elements: IS_MOBILE ? 44 : 90,    // 金属圣诞球数量
+    lights: IS_MOBILE ? 180 : 300     // 彩灯数量
   },
   tree: { height: 22, radius: 9 }, // 树体尺寸
   photos: {
@@ -104,10 +101,26 @@ extend({ FoliageMaterial });
 
 // --- Helper: Tree Shape ---
 const getTreePosition = () => {
-  const h = CONFIG.tree.height; const rBase = CONFIG.tree.radius;
-  const y = (Math.random() * h) - (h / 2); const normalizedY = (y + (h/2)) / h;
-  const currentRadius = rBase * (1 - normalizedY); const theta = Math.random() * Math.PI * 2;
-  const r = Math.random() * currentRadius;
+  const h = CONFIG.tree.height;
+  const rBase = CONFIG.tree.radius;
+  // 底部略密、顶部收尖，形成更完整的锥形轮廓
+  const normalizedY = Math.pow(Math.random(), 1.08);
+  const y = normalizedY * h - (h / 2);
+  const maxRadius = rBase * (1 - normalizedY);
+
+  let theta;
+  let r;
+  if (Math.random() < 0.36) {
+    // 三股螺旋针叶带，让树身有旋转上升的纹理
+    const band = Math.floor(Math.random() * 3);
+    theta = normalizedY * Math.PI * 2 * 4.4 + band * ((Math.PI * 2) / 3) + (Math.random() - 0.5) * 0.45;
+    r = maxRadius * (0.82 + Math.random() * 0.18);
+  } else {
+    theta = Math.random() * Math.PI * 2;
+    // 大部分粒子贴近表面，保留少量内部体积
+    r = maxRadius * (Math.random() < 0.72 ? 0.72 + Math.random() * 0.28 : Math.random() * 0.72);
+  }
+
   return [r * Math.cos(theta), y, r * Math.sin(theta)];
 };
 
@@ -163,11 +176,11 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
       const normalizedY = 0.08 + ((i + 0.5) / count) * 0.8;
       const y = normalizedY * h - (h / 2);
       const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - normalizedY)) + 1.05;
+      const currentRadius = (rBase * (1 - normalizedY)) + 1.15;
       const theta = i * Math.PI * 2 * 0.61803398875 + 0.7;
       const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
 
-      const baseScale = 1.45 + Math.random() * 0.45;
+      const baseScale = 1.5 + Math.random() * 0.4;
       const weight = 0.8 + Math.random() * 1.2;
       const borderColor = CONFIG.colors.borders[Math.floor(Math.random() * CONFIG.colors.borders.length)];
 
@@ -204,14 +217,22 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
       group.position.copy(objData.currentPos);
 
       if (isFormed) {
-         const targetLookPos = new THREE.Vector3(group.position.x * 2, group.position.y + 0.5, group.position.z * 2);
-         group.lookAt(targetLookPos);
-
-         const wobbleX = Math.sin(time * objData.wobbleSpeed + objData.wobbleOffset) * 0.05;
-         const wobbleZ = Math.cos(time * objData.wobbleSpeed * 0.8 + objData.wobbleOffset) * 0.05;
-         group.rotation.x += wobbleX;
-         group.rotation.z += wobbleZ;
-
+         // 让照片始终朝树外侧立起来，只保留很轻的摆动
+         const targetY = Math.atan2(group.position.x, group.position.z);
+         const deltaY = Math.atan2(Math.sin(targetY - group.rotation.y), Math.cos(targetY - group.rotation.y));
+         group.rotation.y += deltaY * (1 - Math.exp(-2.2 * delta));
+         group.rotation.x = MathUtils.damp(
+           group.rotation.x,
+           Math.sin(time * objData.wobbleSpeed * 0.7 + objData.wobbleOffset) * 0.035,
+           2.2,
+           delta
+         );
+         group.rotation.z = MathUtils.damp(
+           group.rotation.z,
+           Math.sin(time * objData.wobbleSpeed + objData.wobbleOffset) * 0.04,
+           2.2,
+           delta
+         );
       } else {
          group.rotation.x += delta * objData.rotationSpeed.x;
          group.rotation.y += delta * objData.rotationSpeed.y;
@@ -227,7 +248,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
         <group
           key={i}
           scale={[obj.scale, obj.scale, obj.scale]}
-          rotation={state === 'CHAOS' ? obj.chaosRotation : [0,0,0]}
+          rotation={obj.chaosRotation}
           onClick={(event) => {
             if (event.delta > 8) return;
             event.stopPropagation();
@@ -268,36 +289,32 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
   );
 };
 
-// --- Component: Christmas Elements ---
+// --- Component: Glossy Christmas Baubles ---
 const ChristmasElements = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   const count = CONFIG.counts.elements;
   const groupRef = useRef<THREE.Group>(null);
 
-  const boxGeometry = useMemo(() => new THREE.BoxGeometry(0.8, 0.8, 0.8), []);
-  const sphereGeometry = useMemo(() => new THREE.SphereGeometry(0.5, 16, 16), []);
-  const caneGeometry = useMemo(() => new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), []);
+  const baubleGeometry = useMemo(() => new THREE.SphereGeometry(0.5, 20, 16), []);
 
   const data = useMemo(() => {
-    return new Array(count).fill(0).map(() => {
+    return new Array(count).fill(0).map((_, i) => {
       const chaosPos = new THREE.Vector3((Math.random()-0.5)*60, (Math.random()-0.5)*60, (Math.random()-0.5)*60);
       const h = CONFIG.tree.height;
-      const y = (Math.random() * h) - (h / 2);
       const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - (y + (h/2)) / h)) * 0.95;
-      const theta = Math.random() * Math.PI * 2;
+      const normalizedY = 0.05 + ((i + 0.5) / count) * 0.86;
+      const y = normalizedY * h - (h / 2);
+      const theta = i * Math.PI * 2 * 0.61803398875 + (Math.random() - 0.5) * 0.5;
+      const currentRadius = rBase * (1 - normalizedY) * (0.92 + Math.random() * 0.1) + 0.25;
 
       const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
 
-      const type = Math.floor(Math.random() * 3);
-      let color; let scale = 1;
-      if (type === 0) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.7 + Math.random() * 0.3; }
-      else if (type === 1) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.55 + Math.random() * 0.3; }
-      else { color = Math.random() > 0.5 ? CONFIG.colors.red : CONFIG.colors.white; scale = 0.62 + Math.random() * 0.25; }
+      const color = CONFIG.colors.ornamentColors[Math.floor(Math.random() * CONFIG.colors.ornamentColors.length)];
+      const scale = (0.62 + Math.random() * 0.42) * (1.05 - normalizedY * 0.3);
 
-      const rotationSpeed = { x: (Math.random()-0.5)*2.0, y: (Math.random()-0.5)*2.0, z: (Math.random()-0.5)*2.0 };
-      return { type, chaosPos, targetPos, color, scale, currentPos: chaosPos.clone(), chaosRotation: new THREE.Euler(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI), rotationSpeed };
+      const rotationSpeed = { x: (Math.random()-0.5)*1.2, y: (Math.random()-0.5)*1.2, z: (Math.random()-0.5)*1.2 };
+      return { chaosPos, targetPos, color, scale, currentPos: chaosPos.clone(), chaosRotation: new THREE.Euler(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI), rotationSpeed };
     });
-  }, [boxGeometry, sphereGeometry, caneGeometry]);
+  }, [count]);
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
@@ -314,11 +331,18 @@ const ChristmasElements = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 
   return (
     <group ref={groupRef}>
-      {data.map((obj, i) => {
-        let geometry; if (obj.type === 0) geometry = boxGeometry; else if (obj.type === 1) geometry = sphereGeometry; else geometry = caneGeometry;
-        return ( <mesh key={i} scale={[obj.scale, obj.scale, obj.scale]} geometry={geometry} rotation={obj.chaosRotation}>
-          <meshStandardMaterial color={obj.color} roughness={0.3} metalness={0.4} emissive={obj.color} emissiveIntensity={0.2} />
-        </mesh> )})}
+      {data.map((obj, i) => (
+        <mesh key={i} scale={[obj.scale, obj.scale, obj.scale]} geometry={baubleGeometry} rotation={obj.chaosRotation}>
+          <meshStandardMaterial
+            color={obj.color}
+            roughness={0.2}
+            metalness={0.55}
+            emissive={obj.color}
+            emissiveIntensity={0.3}
+            envMapIntensity={1.2}
+          />
+        </mesh>
+      ))}
     </group>
   );
 };
@@ -327,19 +351,45 @@ const ChristmasElements = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   const count = CONFIG.counts.lights;
   const groupRef = useRef<THREE.Group>(null);
-  const geometry = useMemo(() => new THREE.SphereGeometry(0.8, 8, 8), []);
+  const geometry = useMemo(() => new THREE.SphereGeometry(0.8, 10, 10), []);
 
   const data = useMemo(() => {
-    return new Array(count).fill(0).map(() => {
-      const chaosPos = new THREE.Vector3((Math.random()-0.5)*60, (Math.random()-0.5)*60, (Math.random()-0.5)*60);
-      const h = CONFIG.tree.height; const y = (Math.random() * h) - (h / 2); const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - (y + (h/2)) / h)) + 0.3; const theta = Math.random() * Math.PI * 2;
-      const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
+    const spiralCount = Math.round(count * 0.82);
+    const strands = 2;
+    const perStrand = spiralCount / strands;
+
+    return new Array(count).fill(0).map((_, i) => {
+      const chaosPos = new THREE.Vector3((Math.random()-0.5)*55, (Math.random()-0.5)*55, (Math.random()-0.5)*55);
+      const h = CONFIG.tree.height;
+      const rBase = CONFIG.tree.radius;
+      let yNorm;
+      let theta;
+      let radius;
+
+      if (i < spiralCount) {
+        // 两股香槟金灯带沿树身螺旋上升
+        const strand = i % strands;
+        const indexInStrand = Math.floor(i / strands);
+        const t = (indexInStrand + 0.5) / perStrand;
+        yNorm = 0.06 + t * 0.88;
+        theta = yNorm * Math.PI * 2 * 4.5 + strand * Math.PI + 0.35 + (Math.random() - 0.5) * 0.06;
+        radius = rBase * (1 - yNorm) + 0.38 + (Math.random() - 0.5) * 0.06;
+      } else {
+        // 少量散落在树表面的星点
+        yNorm = 0.08 + Math.random() * 0.84;
+        theta = Math.random() * Math.PI * 2;
+        radius = rBase * (1 - yNorm) * (0.85 + Math.random() * 0.15) + 0.15;
+      }
+
+      const y = yNorm * h - (h / 2);
+      const targetPos = new THREE.Vector3(radius * Math.cos(theta), y, radius * Math.sin(theta));
       const color = CONFIG.colors.lights[Math.floor(Math.random() * CONFIG.colors.lights.length)];
-      const speed = 2 + Math.random() * 3;
-      return { chaosPos, targetPos, color, speed, currentPos: chaosPos.clone(), timeOffset: Math.random() * 100 };
+      const speed = 1.6 + Math.random() * 2.5;
+      const isAccent = i < spiralCount ? i % 17 === 0 : i % 5 === 0;
+      const scale = isAccent ? 0.23 : 0.14 + Math.random() * 0.03;
+      return { chaosPos, targetPos, color, speed, scale, currentPos: chaosPos.clone(), timeOffset: Math.random() * 100 };
     });
-  }, []);
+  }, [count]);
 
   useFrame((stateObj, delta) => {
     if (!groupRef.current) return;
@@ -353,14 +403,14 @@ const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
       mesh.position.copy(objData.currentPos);
       const intensity = (Math.sin(time * objData.speed + objData.timeOffset) + 1) / 2;
       if (mesh.material) {
-        (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = isFormed ? 3 + intensity * 4 : 0.8 + intensity * 1.6;
+        (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = isFormed ? 2.2 + intensity * 3.2 : 0.8 + intensity * 1.6;
       }
     });
   });
 
   return (
     <group ref={groupRef}>
-      {data.map((obj, i) => ( <mesh key={i} scale={[0.15, 0.15, 0.15]} geometry={geometry}>
+      {data.map((obj, i) => ( <mesh key={i} scale={[obj.scale, obj.scale, obj.scale]} geometry={geometry}>
           <meshStandardMaterial color={obj.color} emissive={obj.color} emissiveIntensity={0} toneMapped={false} />
         </mesh> ))}
     </group>
@@ -371,9 +421,27 @@ const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 const TopStar = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   const groupRef = useRef<THREE.Group>(null);
 
+  const glowTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gradient.addColorStop(0, 'rgba(255, 244, 200, 0.95)');
+    gradient.addColorStop(0.18, 'rgba(255, 224, 150, 0.55)');
+    gradient.addColorStop(0.45, 'rgba(255, 200, 95, 0.16)');
+    gradient.addColorStop(1, 'rgba(255, 200, 95, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 256, 256);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }, []);
+
   const starShape = useMemo(() => {
     const shape = new THREE.Shape();
-    const outerRadius = 1.3; const innerRadius = 0.7; const points = 5;
+    const outerRadius = 1.35; const innerRadius = 0.68; const points = 5;
     for (let i = 0; i < points * 2; i++) {
       const radius = i % 2 === 0 ? outerRadius : innerRadius;
       const angle = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
@@ -390,13 +458,12 @@ const TopStar = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
     });
   }, [starShape]);
 
-  // 纯金材质
   const goldMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    color: CONFIG.colors.gold,
+    color: '#FFE7A6',
     emissive: CONFIG.colors.gold,
-    emissiveIntensity: 1.5, // 适中亮度，既发光又有质感
-    roughness: 0.1,
-    metalness: 1.0,
+    emissiveIntensity: 0.9,
+    roughness: 0.18,
+    metalness: 0.85,
   }), []);
 
   useFrame((_, delta) => {
@@ -411,12 +478,61 @@ const TopStar = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
     <group ref={groupRef} position={[0, CONFIG.tree.height / 2 + 1.8, 0]}>
       <Float speed={2} rotationIntensity={0.2} floatIntensity={0.2}>
         <mesh geometry={starGeometry} material={goldMaterial} />
+        {glowTexture && (
+          <sprite scale={[7, 7, 1]} position={[0, 0, -0.4]}>
+            <spriteMaterial
+              map={glowTexture}
+              color="#ffe3a3"
+              transparent
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              opacity={0.9}
+            />
+          </sprite>
+        )}
       </Float>
     </group>
   );
 };
 
 // --- Main Scene Experience ---
+const BackgroundSky = () => {
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+            vDir = normalize(worldPosition.xyz);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vDir;
+          void main() {
+            float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 low = vec3(0.006, 0.024, 0.019);
+            vec3 high = vec3(0.002, 0.006, 0.014);
+            vec3 color = mix(low, high, smoothstep(0.12, 0.86, h));
+            float halo = pow(max(dot(normalize(vDir), normalize(vec3(0.0, -0.02, -1.0))), 0.0), 12.0);
+            color += vec3(0.032, 0.024, 0.010) * halo;
+            gl_FragColor = vec4(color, 1.0);
+          }
+        `,
+      }),
+    []
+  );
+
+  return (
+    <mesh material={material}>
+      <sphereGeometry args={[180, 32, 24]} />
+    </mesh>
+  );
+};
+
 const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: 'CHAOS' | 'FORMED', rotationSpeed: number, onPhotoClick: (index: number) => void }) => {
   const controlsRef = useRef<any>(null);
   useFrame(() => {
@@ -428,10 +544,10 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
 
   return (
     <>
-      <PerspectiveCamera makeDefault position={[0, 8, 60]} fov={45} />
+      <PerspectiveCamera makeDefault position={[0, 8, IS_MOBILE ? 60 : 54]} fov={45} />
       <OrbitControls ref={controlsRef} enablePan={false} enableZoom={true} minDistance={30} maxDistance={120} autoRotate={rotationSpeed === 0 && sceneState === 'FORMED'} autoRotateSpeed={0.3} maxPolarAngle={Math.PI / 1.7} />
 
-      <color attach="background" args={['#000300']} />
+      <BackgroundSky />
       <Stars radius={100} depth={50} count={IS_MOBILE ? 2500 : 5000} factor={4} saturation={0} fade speed={1} />
       <Environment files={assetPath('hdri/night.hdr')} background={false} />
 
