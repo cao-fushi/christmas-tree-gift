@@ -502,6 +502,9 @@ const BackgroundSky = () => {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+        },
         vertexShader: `
           varying vec3 vDir;
           void main() {
@@ -511,14 +514,31 @@ const BackgroundSky = () => {
           }
         `,
         fragmentShader: `
+          uniform float uTime;
           varying vec3 vDir;
           void main() {
-            float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 dir = normalize(vDir);
+            float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
             vec3 low = vec3(0.006, 0.024, 0.019);
             vec3 high = vec3(0.002, 0.006, 0.014);
             vec3 color = mix(low, high, smoothstep(0.12, 0.86, h));
-            float halo = pow(max(dot(normalize(vDir), normalize(vec3(0.0, -0.02, -1.0))), 0.0), 12.0);
+            float halo = pow(max(dot(dir, normalize(vec3(0.0, -0.02, -1.0))), 0.0), 12.0);
             color += vec3(0.032, 0.024, 0.010) * halo;
+
+            // 极光：两条缓慢流动的帘幕
+            float el = dir.y;
+            float az = atan(dir.x, -dir.z);
+            float mask = smoothstep(-0.02, 0.1, el);
+            float wave1 = 0.10 + 0.035 * sin(az * 3.0 + uTime * 0.16) + 0.018 * sin(az * 7.0 - uTime * 0.11);
+            float band1 = exp(-pow((el - wave1) * 12.0, 2.0));
+            float streak1 = 0.55 + 0.45 * sin(az * 23.0 + sin(az * 5.0 + uTime * 0.08) * 2.0 + uTime * 0.2);
+            color += vec3(0.020, 0.12, 0.085) * band1 * streak1 * mask;
+
+            float wave2 = 0.18 + 0.03 * sin(az * 2.0 - uTime * 0.13 + 1.4);
+            float band2 = exp(-pow((el - wave2) * 16.0, 2.0));
+            float streak2 = 0.5 + 0.5 * sin(az * 17.0 - uTime * 0.17 + 0.6);
+            color += vec3(0.055, 0.022, 0.10) * band2 * streak2 * mask * 0.55;
+
             gl_FragColor = vec4(color, 1.0);
           }
         `,
@@ -526,10 +546,174 @@ const BackgroundSky = () => {
     []
   );
 
+  useFrame(({ clock }) => {
+    material.uniforms.uTime.value = clock.elapsedTime;
+  });
+
   return (
     <mesh material={material}>
       <sphereGeometry args={[180, 32, 24]} />
     </mesh>
+  );
+};
+
+// --- 雪地底座 ---
+const SnowBase = () => {
+  const ringMaterial = useRef<THREE.MeshStandardMaterial>(null);
+  const giftGeometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const bowGeometry = useMemo(() => new THREE.TorusGeometry(0.15, 0.038, 6, 16), []);
+
+  const gifts = useMemo(() => {
+    const angles = [0.28, 1.15, 2.05, 2.95, 3.78, 4.62, 5.42];
+    const radii = [9.75, 9.25, 9.85, 9.4, 9.7, 9.35, 9.05];
+    const colors = ['#C62828', '#D9A441', '#1F7A45', '#F2E2C4', '#B71C1C', '#C9A04A', '#C62828'];
+    return angles.map((angle, index) => {
+      const radius = radii[index];
+      const width = 0.78 + Math.random() * 0.3;
+      const height = 0.76 + Math.random() * 0.35;
+      const depth = 0.78 + Math.random() * 0.3;
+      const surfaceY = 2.08 * Math.sqrt(Math.max(0, 1 - Math.pow(radius / 10.4, 2)));
+      return {
+        angle,
+        radius,
+        width,
+        height,
+        depth,
+        y: surfaceY + height / 2 - 0.07,
+        rotation: Math.random() * Math.PI * 2,
+        color: colors[index],
+      };
+    });
+  }, []);
+
+  useFrame(({ clock }) => {
+    if (ringMaterial.current) {
+      ringMaterial.current.emissiveIntensity = 1.1 + Math.sin(clock.elapsedTime * 1.4) * 0.25;
+    }
+  });
+
+  return (
+    <group position={[0, -17.9, 0]}>
+      <mesh scale={[10.4, 2.08, 10.4]}>
+        <sphereGeometry args={[1, 64, 32]} />
+        <meshStandardMaterial
+          color="#F4FBFD"
+          roughness={0.9}
+          metalness={0.02}
+          emissive="#B9D4DF"
+          emissiveIntensity={0.5}
+        />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <torusGeometry args={[10.48, 0.05, 8, 128]} />
+        <meshStandardMaterial
+          ref={ringMaterial}
+          color="#FFE3A3"
+          emissive="#FFD966"
+          emissiveIntensity={1.2}
+          metalness={0.85}
+          roughness={0.22}
+        />
+      </mesh>
+      {gifts.map((gift, index) => (
+        <group
+          key={index}
+          position={[gift.radius * Math.cos(gift.angle), gift.y, gift.radius * Math.sin(gift.angle)]}
+          rotation={[0, gift.rotation, 0]}
+        >
+          <mesh geometry={giftGeometry} scale={[gift.width, gift.height, gift.depth]}>
+            <meshStandardMaterial
+              color={gift.color}
+              roughness={0.42}
+              metalness={0.18}
+              emissive={gift.color}
+              emissiveIntensity={0.1}
+            />
+          </mesh>
+          <mesh geometry={giftGeometry} scale={[gift.width + 0.04, gift.height + 0.04, 0.11]}>
+            <meshStandardMaterial color="#FFE3A3" roughness={0.3} metalness={0.5} emissive="#FFD966" emissiveIntensity={0.3} />
+          </mesh>
+          <mesh geometry={giftGeometry} scale={[0.11, gift.height + 0.04, gift.depth + 0.04]}>
+            <meshStandardMaterial color="#FFE3A3" roughness={0.3} metalness={0.5} emissive="#FFD966" emissiveIntensity={0.3} />
+          </mesh>
+          <mesh geometry={bowGeometry} position={[0.09, gift.height / 2 + 0.035, 0]} rotation={[Math.PI / 2, 0, 0.45]}>
+            <meshStandardMaterial color="#FFE3A3" roughness={0.3} metalness={0.5} emissive="#FFD966" emissiveIntensity={0.35} />
+          </mesh>
+          <mesh geometry={bowGeometry} position={[-0.09, gift.height / 2 + 0.035, 0]} rotation={[Math.PI / 2, 0, -0.45]}>
+            <meshStandardMaterial color="#FFE3A3" roughness={0.3} metalness={0.5} emissive="#FFD966" emissiveIntensity={0.35} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+};
+
+// --- 前景飘雪 ---
+const Snowfall = () => {
+  const count = IS_MOBILE ? 130 : 220;
+  const geometryRef = useRef<THREE.BufferGeometry>(null);
+
+  const { positions, speeds } = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    const spd = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) {
+      pos[i * 3] = (Math.random() - 0.5) * 46;
+      pos[i * 3 + 1] = -18 + Math.random() * 52;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 42;
+      spd[i] = 0.8 + Math.random() * 1.8;
+    }
+    return { positions: pos, speeds: spd };
+  }, [count]);
+
+  const snowTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.35, 'rgba(255,255,255,0.8)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+
+  useFrame((state, delta) => {
+    const geometry = geometryRef.current;
+    if (!geometry) return;
+    const pos = geometry.attributes.position.array as Float32Array;
+    const time = state.clock.elapsedTime;
+    for (let i = 0; i < count; i += 1) {
+      pos[i * 3 + 1] -= speeds[i] * delta;
+      pos[i * 3] += Math.sin(time * 0.35 + i * 0.73) * delta * 0.25;
+      if (pos[i * 3 + 1] < -20) {
+        pos[i * 3 + 1] = 32;
+        pos[i * 3] = (Math.random() - 0.5) * 46;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 42;
+      }
+    }
+    geometry.attributes.position.needsUpdate = true;
+  });
+
+  return (
+    <points>
+      <bufferGeometry ref={geometryRef}>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      {snowTexture && (
+        <pointsMaterial
+          map={snowTexture}
+          color="#FFF9EF"
+          size={0.45}
+          sizeAttenuation
+          transparent
+          opacity={0.55}
+          depthWrite={false}
+        />
+      )}
+    </points>
   );
 };
 
@@ -550,6 +734,7 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
       <BackgroundSky />
       <Stars radius={100} depth={50} count={IS_MOBILE ? 2500 : 5000} factor={4} saturation={0} fade speed={1} />
       <Environment files={assetPath('hdri/night.hdr')} background={false} />
+      <SnowBase />
 
       <ambientLight intensity={0.4} color="#003311" />
       <pointLight position={[30, 30, 30]} intensity={100} color={CONFIG.colors.warmLight} />
@@ -564,6 +749,7 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
         <TopStar state={sceneState} />
         <Sparkles count={IS_MOBILE ? 250 : 600} scale={50} size={8} speed={0.4} opacity={0.4} color={CONFIG.colors.silver} />
       </group>
+      <Snowfall />
 
       <EffectComposer>
         <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={IS_MOBILE ? 1.25 : 1.5} radius={0.5} mipmapBlur />
