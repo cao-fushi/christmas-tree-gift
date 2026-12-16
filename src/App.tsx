@@ -37,10 +37,6 @@ const bodyPhotoPaths = Array.from(
   { length: TOTAL_NUMBERED_PHOTOS },
   (_, i) => assetPath(`photos/${i + 1}.jpg`)
 );
-const mobilePhotoPaths = Array.from(
-  { length: TOTAL_NUMBERED_PHOTOS },
-  (_, i) => assetPath(`photos/mobile/${i + 1}.jpg`)
-);
 
 const OPENING_SNOWFLAKES = Array.from({ length: 26 }, (_, index) => {
   const a = Math.abs(Math.sin((index + 1) * 12.9898)) % 1;
@@ -78,8 +74,7 @@ const CONFIG = {
   tree: { height: 22, radius: 9 }, // 树体尺寸
   photos: {
     // top 属性不再需要，因为已经移入 body
-    body: bodyPhotoPaths,
-    mobile: mobilePhotoPaths
+    body: bodyPhotoPaths
   }
 };
 
@@ -214,7 +209,15 @@ const PhotoBorderMaterial = ({ color }: { color: string }) =>
   );
 
 // --- Component: Photo Ornaments (Double-Sided Polaroid) ---
-const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; onPhotoClick: (index: number) => void }) => {
+const PhotoOrnaments = ({
+  state,
+  onPhotoClick,
+  photoUrls
+}: {
+  state: 'CHAOS' | 'FORMED';
+  onPhotoClick: (index: number) => void;
+  photoUrls: string[];
+}) => {
   const count = CONFIG.counts.ornaments;
   const groupRef = useRef<THREE.Group>(null);
   const [textures, setTextures] = useState<Array<THREE.Texture | null>>(() =>
@@ -252,18 +255,21 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
           timers.push(timer);
         }
       };
-      const url = IS_MOBILE ? CONFIG.photos.mobile[index] : CONFIG.photos.body[index];
-      image.src = attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
+      const url = photoUrls[index];
+      if (!url) return;
+      image.src = attempt === 0 || url.startsWith('data:')
+        ? url
+        : `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
     };
 
-    CONFIG.photos.body.forEach((_, index) => loadPhoto(index));
+    photoUrls.forEach((_, index) => loadPhoto(index));
 
     return () => {
       disposed = true;
       timers.forEach((timer) => window.clearTimeout(timer));
       createdTextures.forEach((texture) => texture.dispose());
     };
-  }, []);
+  }, [photoUrls]);
 
   const borderGeometry = useMemo(() => new THREE.PlaneGeometry(1.2, 1.5), []);
   const photoGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1.25), []);
@@ -922,7 +928,17 @@ const Snowfall = () => {
   );
 };
 
-const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: 'CHAOS' | 'FORMED', rotationSpeed: number, onPhotoClick: (index: number) => void }) => {
+const Experience = ({
+  sceneState,
+  rotationSpeed,
+  onPhotoClick,
+  photoUrls
+}: {
+  sceneState: 'CHAOS' | 'FORMED';
+  rotationSpeed: number;
+  onPhotoClick: (index: number) => void;
+  photoUrls: string[] | null;
+}) => {
   const controlsRef = useRef<any>(null);
   useFrame(() => {
     if (controlsRef.current) {
@@ -952,7 +968,9 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
 
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
-        <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} />
+        {photoUrls && (
+          <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} photoUrls={photoUrls} />
+        )}
         <ChristmasElements state={sceneState} />
         <FairyLights state={sceneState} />
         <TopStar state={sceneState} />
@@ -1191,6 +1209,7 @@ export default function GrandTreeApp() {
   const [leaving, setLeaving] = useState(false);
   const [entered, setEntered] = useState(false);
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
+  const [mobilePhotoUrls, setMobilePhotoUrls] = useState<string[] | null>(null);
   const [musicOn, setMusicOn] = useState(false);
   const loadingStartedAt = useRef(0);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
@@ -1233,6 +1252,22 @@ export default function GrandTreeApp() {
   }, [leaving]);
 
   useEffect(() => {
+    if (!IS_MOBILE) return;
+    let cancelled = false;
+    import('./photoData')
+      .then((module) => {
+        if (!cancelled) setMobilePhotoUrls(module.mobilePhotoDataUrls);
+      })
+      .catch(() => {
+        // 内嵌数据加载失败时退回原图路径
+        if (!cancelled) setMobilePhotoUrls(bodyPhotoPaths);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (activePhoto === null) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setActivePhoto(null);
@@ -1242,6 +1277,11 @@ export default function GrandTreeApp() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activePhoto, stepPhoto]);
+
+  const activePhotoSrc =
+    activePhoto === null
+      ? undefined
+      : (IS_MOBILE ? mobilePhotoUrls?.[activePhoto] : undefined) ?? bodyPhotoPaths[activePhoto];
 
   return (
     <div className={`tree-app${leaving ? ' is-entered' : ''}`}>
@@ -1268,7 +1308,12 @@ export default function GrandTreeApp() {
             shadows={!IS_MOBILE}
             resize={{ scroll: false }}
           >
-            <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} onPhotoClick={setActivePhoto} />
+            <Experience
+              sceneState={sceneState}
+              rotationSpeed={rotationSpeed}
+              onPhotoClick={setActivePhoto}
+              photoUrls={IS_MOBILE ? mobilePhotoUrls : bodyPhotoPaths}
+            />
             <SceneReadyProbe onReady={() => setSceneReady(true)} />
           </Canvas>
         </div>
@@ -1278,22 +1323,6 @@ export default function GrandTreeApp() {
         <h1>{TITLE}</h1>
         <p>{SUBTITLE}</p>
       </header>
-
-      {IS_MOBILE && leaving && (
-        <nav className="mobile-photo-strip" aria-label="照片相册">
-          {CONFIG.photos.body.map((photo, index) => (
-            <button
-              key={photo}
-              className="mobile-photo-strip-item"
-              type="button"
-              aria-label={`查看第 ${index + 1} 张照片`}
-              onClick={() => setActivePhoto(index)}
-            >
-              <img src={photo} alt="" draggable={false} />
-            </button>
-          ))}
-        </nav>
-      )}
 
       {gestureEnabled && (
         <GestureController
@@ -1455,7 +1484,7 @@ export default function GrandTreeApp() {
             <div className="photo-lightbox-photo">
               <img
                 key={activePhoto}
-                src={bodyPhotoPaths[activePhoto]}
+                src={activePhotoSrc}
                 alt={`我们的回忆 ${activePhoto + 1}`}
                 draggable={false}
               />
