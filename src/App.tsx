@@ -1,4 +1,5 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { Component, Suspense, useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import type { ReactNode } from 'react';
 import { Canvas, useFrame, extend } from '@react-three/fiber';
 import {
   OrbitControls,
@@ -7,8 +8,7 @@ import {
   shaderMaterial,
   Float,
   Stars,
-  Sparkles,
-  useTexture
+  Sparkles
 } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
@@ -36,6 +36,10 @@ const assetPath = (path: string) => `${BASE_URL.replace(/\/$/, '')}/${path.repla
 const bodyPhotoPaths = Array.from(
   { length: TOTAL_NUMBERED_PHOTOS },
   (_, i) => assetPath(`photos/${i + 1}.jpg`)
+);
+const mobilePhotoPaths = Array.from(
+  { length: TOTAL_NUMBERED_PHOTOS },
+  (_, i) => assetPath(`photos/mobile/${i + 1}.jpg`)
 );
 
 const OPENING_SNOWFLAKES = Array.from({ length: 26 }, (_, index) => {
@@ -74,13 +78,18 @@ const CONFIG = {
   tree: { height: 22, radius: 9 }, // 树体尺寸
   photos: {
     // top 属性不再需要，因为已经移入 body
-    body: bodyPhotoPaths
+    body: bodyPhotoPaths,
+    mobile: mobilePhotoPaths
   }
 };
 
 // --- Shader Material (Foliage) ---
 const FoliageMaterial = shaderMaterial(
-  { uTime: 0, uColor: new THREE.Color(CONFIG.colors.emerald), uProgress: 0 },
+  {
+    uTime: 0,
+    uColor: new THREE.Color(CONFIG.colors.emerald).multiplyScalar(IS_MOBILE ? 1.28 : 1),
+    uProgress: 0
+  },
   `uniform float uTime; uniform float uProgress; attribute vec3 aTargetPos; attribute float aRandom;
   varying vec2 vUv; varying float vMix;
   float cubicInOut(float t) { return t < 0.5 ? 4.0 * t * t * t : 0.5 * pow(2.0 * t - 2.0, 3.0) + 1.0; }
@@ -163,11 +172,98 @@ const Foliage = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   );
 };
 
+// 手机端使用更小的纹理和无光照材质，避免显存/精度问题导致照片不可见。
+const createPhotoTexture = (image: HTMLImageElement) => {
+  const texture = new THREE.Texture(image);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  if (IS_MOBILE) {
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+  }
+  texture.needsUpdate = true;
+  return texture;
+};
+
+const PhotoFaceMaterial = ({ texture }: { texture: THREE.Texture }) =>
+  IS_MOBILE ? (
+    <meshBasicMaterial
+      map={texture}
+      color="#ffffff"
+      toneMapped={false}
+      side={THREE.FrontSide}
+    />
+  ) : (
+    <meshStandardMaterial
+      map={texture}
+      color="#ffffff"
+      roughness={0.5}
+      metalness={0}
+      emissive={CONFIG.colors.white}
+      emissiveMap={texture}
+      emissiveIntensity={1.0}
+      side={THREE.FrontSide}
+    />
+  );
+
+const PhotoBorderMaterial = ({ color }: { color: string }) =>
+  IS_MOBILE ? (
+    <meshBasicMaterial color={color} side={THREE.FrontSide} />
+  ) : (
+    <meshStandardMaterial color={color} roughness={0.9} metalness={0} side={THREE.FrontSide} />
+  );
+
 // --- Component: Photo Ornaments (Double-Sided Polaroid) ---
 const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; onPhotoClick: (index: number) => void }) => {
-  const textures = useTexture(CONFIG.photos.body);
   const count = CONFIG.counts.ornaments;
   const groupRef = useRef<THREE.Group>(null);
+  const [textures, setTextures] = useState<Array<THREE.Texture | null>>(() =>
+    Array.from({ length: count }, () => null)
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    const timers: number[] = [];
+    const createdTextures: THREE.Texture[] = [];
+
+    const loadPhoto = (index: number, attempt = 0) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = async () => {
+        if (disposed) return;
+        try {
+          await image.decode();
+        } catch {
+          // 部分旧浏览器不支持 decode()，继续使用已加载的图片
+        }
+        if (disposed) return;
+        const texture = createPhotoTexture(image);
+        createdTextures.push(texture);
+        setTextures((current) => {
+          const next = [...current];
+          next[index] = texture;
+          return next;
+        });
+      };
+      image.onerror = () => {
+        if (disposed) return;
+        if (attempt < 4) {
+          const timer = window.setTimeout(() => loadPhoto(index, attempt + 1), 1200 * (attempt + 1));
+          timers.push(timer);
+        }
+      };
+      const url = IS_MOBILE ? CONFIG.photos.mobile[index] : CONFIG.photos.body[index];
+      image.src = attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
+    };
+
+    CONFIG.photos.body.forEach((_, index) => loadPhoto(index));
+
+    return () => {
+      disposed = true;
+      timers.forEach((timer) => window.clearTimeout(timer));
+      createdTextures.forEach((texture) => texture.dispose());
+    };
+  }, []);
 
   const borderGeometry = useMemo(() => new THREE.PlaneGeometry(1.2, 1.5), []);
   const photoGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1.25), []);
@@ -197,7 +293,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
 
       return {
         chaosPos, targetPos, scale: baseScale, weight,
-        textureIndex: i % textures.length,
+        textureIndex: i % count,
         borderColor,
         currentPos: chaosPos.clone(),
         chaosRotation,
@@ -206,7 +302,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
         wobbleSpeed: 0.5 + Math.random() * 0.5
       };
     });
-  }, [textures, count]);
+  }, [count]);
 
   useFrame((stateObj, delta) => {
     if (!groupRef.current) return;
@@ -248,7 +344,9 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
 
   return (
     <group ref={groupRef}>
-      {data.map((obj, i) => (
+      {data.map((obj, i) => {
+        const texture = textures[obj.textureIndex];
+        return (
         <group
           key={i}
           scale={[obj.scale, obj.scale, obj.scale]}
@@ -261,34 +359,37 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
         >
           {/* 正面 */}
           <group position={[0, 0, 0.015]}>
-            <mesh geometry={photoGeometry}>
-              <meshStandardMaterial
-                map={textures[obj.textureIndex]}
-                roughness={0.5} metalness={0}
-                emissive={CONFIG.colors.white} emissiveMap={textures[obj.textureIndex]} emissiveIntensity={1.0}
-                side={THREE.FrontSide}
-              />
-            </mesh>
+            {texture ? (
+              <mesh geometry={photoGeometry}>
+                <PhotoFaceMaterial texture={texture} />
+              </mesh>
+            ) : (
+              <mesh geometry={photoGeometry}>
+                <meshBasicMaterial color="#13251c" side={THREE.FrontSide} />
+              </mesh>
+            )}
             <mesh geometry={borderGeometry} position={[0, -0.05, -0.01]}>
-              <meshStandardMaterial color={obj.borderColor} roughness={0.9} metalness={0} side={THREE.FrontSide} />
+              <PhotoBorderMaterial color={obj.borderColor} />
             </mesh>
           </group>
           {/* 背面 */}
           <group position={[0, 0, -0.015]} rotation={[0, Math.PI, 0]}>
-            <mesh geometry={photoGeometry}>
-              <meshStandardMaterial
-                map={textures[obj.textureIndex]}
-                roughness={0.5} metalness={0}
-                emissive={CONFIG.colors.white} emissiveMap={textures[obj.textureIndex]} emissiveIntensity={1.0}
-                side={THREE.FrontSide}
-              />
-            </mesh>
+            {texture ? (
+              <mesh geometry={photoGeometry}>
+                <PhotoFaceMaterial texture={texture} />
+              </mesh>
+            ) : (
+              <mesh geometry={photoGeometry}>
+                <meshBasicMaterial color="#13251c" side={THREE.FrontSide} />
+              </mesh>
+            )}
             <mesh geometry={borderGeometry} position={[0, -0.05, -0.01]}>
-              <meshStandardMaterial color={obj.borderColor} roughness={0.9} metalness={0} side={THREE.FrontSide} />
+              <PhotoBorderMaterial color={obj.borderColor} />
             </mesh>
           </group>
         </group>
-      ))}
+        );
+      })}
     </group>
   );
 };
@@ -356,6 +457,24 @@ const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   const count = CONFIG.counts.lights;
   const groupRef = useRef<THREE.Group>(null);
   const geometry = useMemo(() => new THREE.SphereGeometry(0.8, 10, 10), []);
+  const glowTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gradient.addColorStop(0.18, 'rgba(255, 246, 220, 0.9)');
+    gradient.addColorStop(0.45, 'rgba(255, 230, 180, 0.42)');
+    gradient.addColorStop(0.72, 'rgba(255, 214, 140, 0.14)');
+    gradient.addColorStop(1, 'rgba(255, 208, 130, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 128, 128);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }, []);
 
   const data = useMemo(() => {
     const spiralCount = Math.round(count * 0.82);
@@ -391,15 +510,44 @@ const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
       const speed = 1.6 + Math.random() * 2.5;
       const isAccent = i < spiralCount ? i % 17 === 0 : i % 5 === 0;
       const scale = isAccent ? 0.23 : 0.14 + Math.random() * 0.03;
-      return { chaosPos, targetPos, color, speed, scale, currentPos: chaosPos.clone(), timeOffset: Math.random() * 100 };
+      return {
+        chaosPos,
+        targetPos,
+        color,
+        colorValue: new THREE.Color(color),
+        speed,
+        scale,
+        currentPos: chaosPos.clone(),
+        timeOffset: Math.random() * 100
+      };
     });
   }, [count]);
 
+  const glowGeometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    data.forEach((obj, i) => {
+      positions[i * 3] = obj.currentPos.x;
+      positions[i * 3 + 1] = obj.currentPos.y;
+      positions[i * 3 + 2] = obj.currentPos.z;
+      colors[i * 3] = obj.colorValue.r;
+      colors[i * 3 + 1] = obj.colorValue.g;
+      colors[i * 3 + 2] = obj.colorValue.b;
+    });
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geo;
+  }, [data, count]);
+
   useFrame((stateObj, delta) => {
-    if (!groupRef.current) return;
     const isFormed = state === 'FORMED';
     const time = stateObj.clock.elapsedTime;
-    groupRef.current.children.forEach((child, i) => {
+    const glowPositions = glowGeometry.attributes.position.array as Float32Array;
+    const glowColors = glowGeometry.attributes.color.array as Float32Array;
+    const meshGroups = groupRef.current?.children;
+
+    meshGroups?.forEach((child, i) => {
       const objData = data[i];
       const target = isFormed ? objData.targetPos : objData.chaosPos;
       objData.currentPos.lerp(target, delta * 2.0);
@@ -410,14 +558,67 @@ const FairyLights = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
         (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = isFormed ? 2.2 + intensity * 3.2 : 0.8 + intensity * 1.6;
       }
     });
+    if (IS_MOBILE) {
+      for (let i = 0; i < data.length; i += 1) {
+        const objData = data[i];
+        const target = isFormed ? objData.targetPos : objData.chaosPos;
+        objData.currentPos.lerp(target, delta * 2.0);
+        const intensity = (Math.sin(time * objData.speed + objData.timeOffset) + 1) / 2;
+        glowPositions[i * 3] = objData.currentPos.x;
+        glowPositions[i * 3 + 1] = objData.currentPos.y;
+        glowPositions[i * 3 + 2] = objData.currentPos.z;
+        const brightness = isFormed ? 0.55 + intensity * 0.45 : 0.3 + intensity * 0.4;
+        glowColors[i * 3] = objData.colorValue.r * brightness;
+        glowColors[i * 3 + 1] = objData.colorValue.g * brightness;
+        glowColors[i * 3 + 2] = objData.colorValue.b * brightness;
+      }
+      glowGeometry.attributes.position.needsUpdate = true;
+      glowGeometry.attributes.color.needsUpdate = true;
+    }
   });
 
   return (
-    <group ref={groupRef}>
-      {data.map((obj, i) => ( <mesh key={i} scale={[obj.scale, obj.scale, obj.scale]} geometry={geometry}>
-          <meshStandardMaterial color={obj.color} emissive={obj.color} emissiveIntensity={0} toneMapped={false} />
-        </mesh> ))}
-    </group>
+    <>
+      {!IS_MOBILE && (
+        <group ref={groupRef}>
+          {data.map((obj, i) => (
+            <mesh key={i} scale={[obj.scale, obj.scale, obj.scale]} geometry={geometry}>
+              <meshStandardMaterial color={obj.color} emissive={obj.color} emissiveIntensity={0} toneMapped={false} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {IS_MOBILE && (
+        <>
+          <points geometry={glowGeometry} frustumCulled={false} renderOrder={0}>
+            <pointsMaterial
+              map={glowTexture ?? undefined}
+              vertexColors
+              size={2.6}
+              sizeAttenuation
+              transparent
+              opacity={0.45}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </points>
+          <points geometry={glowGeometry} frustumCulled={false} renderOrder={1}>
+            <pointsMaterial
+              map={glowTexture ?? undefined}
+              vertexColors
+              size={1.1}
+              sizeAttenuation
+              transparent
+              opacity={0.95}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </points>
+        </>
+      )}
+    </>
   );
 };
 
@@ -737,7 +938,11 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
 
       <BackgroundSky />
       <Stars radius={100} depth={50} count={IS_MOBILE ? 2500 : 5000} factor={4} saturation={0} fade speed={1} />
-      <Environment files={assetPath('hdri/night.hdr')} background={false} />
+      <SceneAssetBoundary label="HDR 环境">
+        <Suspense fallback={null}>
+          <Environment files={assetPath('hdri/night.hdr')} background={false} />
+        </Suspense>
+      </SceneAssetBoundary>
       <SnowBase />
 
       <ambientLight intensity={0.4} color="#003311" />
@@ -755,10 +960,12 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
       </group>
       <Snowfall />
 
-      <EffectComposer multisampling={IS_MOBILE ? 0 : 8}>
-        <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={IS_MOBILE ? 1.25 : 1.5} radius={0.5} mipmapBlur />
-        <Vignette eskil={false} offset={0.1} darkness={1.2} />
-      </EffectComposer>
+      {!IS_MOBILE && (
+        <EffectComposer multisampling={8}>
+          <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={1.5} radius={0.5} mipmapBlur />
+          <Vignette eskil={false} offset={0.1} darkness={1.2} />
+        </EffectComposer>
+      )}
     </>
   );
 };
@@ -779,6 +986,23 @@ const SceneReadyProbe = ({ onReady }: { onReady: () => void }) => {
 
   return null;
 };
+
+// 照片或 HDR 环境加载失败时，只跳过对应的装饰，不让整页崩掉或卡在进度条。
+class SceneAssetBoundary extends Component<{ children: ReactNode; label: string }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn(`[scene] ${this.props.label} 加载失败，已跳过`, error);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 // --- Gesture Controller ---
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1025,7 +1249,7 @@ export default function GrandTreeApp() {
         ref={audioRef}
         src={assetPath('audio/christmas.mp3')}
         loop
-        preload="auto"
+        preload="metadata"
         playsInline
         onPlay={() => setMusicOn(true)}
         onPause={() => setMusicOn(false)}
@@ -1054,6 +1278,22 @@ export default function GrandTreeApp() {
         <h1>{TITLE}</h1>
         <p>{SUBTITLE}</p>
       </header>
+
+      {IS_MOBILE && leaving && (
+        <nav className="mobile-photo-strip" aria-label="照片相册">
+          {CONFIG.photos.body.map((photo, index) => (
+            <button
+              key={photo}
+              className="mobile-photo-strip-item"
+              type="button"
+              aria-label={`查看第 ${index + 1} 张照片`}
+              onClick={() => setActivePhoto(index)}
+            >
+              <img src={photo} alt="" draggable={false} />
+            </button>
+          ))}
+        </nav>
+      )}
 
       {gestureEnabled && (
         <GestureController
@@ -1137,7 +1377,6 @@ export default function GrandTreeApp() {
           <div className="gate-content">
             <p className="gate-kicker">DECEMBER 25 · CHRISTMAS</p>
             <p className="gate-title">{TITLE}</p>
-            <p className="gate-name">{SUBTITLE}</p>
             <span className="gate-divider" aria-hidden="true" />
             <div className="gate-action">
               {!loading ? (
