@@ -17,8 +17,8 @@ import * as random from 'maath/random';
 import type { GestureRecognizer } from '@mediapipe/tasks-vision';
 import './App.css';
 
-// --- 动态生成照片列表 (1.jpg 到 10.jpg) ---
-const TOTAL_NUMBERED_PHOTOS = 10;
+// --- 动态生成照片列表 (1.jpg 到 6.jpg) ---
+const TOTAL_NUMBERED_PHOTOS = 6;
 const BASE_URL = import.meta.env.BASE_URL;
 const IS_MOBILE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const DPR: [number, number] = IS_MOBILE ? [1, 1.5] : [1, 2];
@@ -63,7 +63,7 @@ const CONFIG = {
   },
   counts: {
     foliage: IS_MOBILE ? 12000 : 18000,
-    ornaments: TOTAL_NUMBERED_PHOTOS, // 只挂 10 张照片
+    ornaments: TOTAL_NUMBERED_PHOTOS, // 只挂 6 张照片
     elements: IS_MOBILE ? 44 : 90,    // 金属圣诞球数量
     lights: IS_MOBILE ? 180 : 300     // 彩灯数量
   },
@@ -166,13 +166,13 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
   const groupRef = useRef<THREE.Group>(null);
 
   const borderGeometry = useMemo(() => new THREE.PlaneGeometry(1.2, 1.5), []);
-  const photoGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+  const photoGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1.25), []);
 
   const data = useMemo(() => {
     return new Array(count).fill(0).map((_, i) => {
       const chaosPos = new THREE.Vector3((Math.random()-0.5)*70, (Math.random()-0.5)*70, (Math.random()-0.5)*70);
       const h = CONFIG.tree.height;
-      // 10 张照片沿树身分层错开，避免挤在一起或埋进树叶里。
+      // 6 张照片沿树身分层错开，避免挤在一起或埋进树叶里。
       const normalizedY = 0.08 + ((i + 0.5) / count) * 0.8;
       const y = normalizedY * h - (h / 2);
       const rBase = CONFIG.tree.radius;
@@ -265,7 +265,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
                 side={THREE.FrontSide}
               />
             </mesh>
-            <mesh geometry={borderGeometry} position={[0, -0.15, -0.01]}>
+            <mesh geometry={borderGeometry} position={[0, -0.05, -0.01]}>
               <meshStandardMaterial color={obj.borderColor} roughness={0.9} metalness={0} side={THREE.FrontSide} />
             </mesh>
           </group>
@@ -279,7 +279,7 @@ const PhotoOrnaments = ({ state, onPhotoClick }: { state: 'CHAOS' | 'FORMED'; on
                 side={THREE.FrontSide}
               />
             </mesh>
-            <mesh geometry={borderGeometry} position={[0, -0.15, -0.01]}>
+            <mesh geometry={borderGeometry} position={[0, -0.05, -0.01]}>
               <meshStandardMaterial color={obj.borderColor} roughness={0.9} metalness={0} side={THREE.FrontSide} />
             </mesh>
           </group>
