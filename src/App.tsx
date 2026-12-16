@@ -1269,7 +1269,6 @@ export default function GrandTreeApp() {
           <div className="gate-content">
             <p className="gate-kicker">DECEMBER 25 · CHRISTMAS</p>
             <p className="gate-title">{TITLE}</p>
-            <p className="gate-name">{SUBTITLE}</p>
             <span className="gate-divider" aria-hidden="true" />
             <div className="gate-action">
               {!loading ? (

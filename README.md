@@ -22,7 +22,7 @@
 - 手势识别模块按需加载，首屏不会下载 MediaPipe 代码包
 - Three.js、MediaPipe wasm/模型、HDR 环境贴图全部放在项目内，不依赖 `cdn.jsdelivr.net`
 - 使用相对路径构建，可直接部署到 GitHub Pages 的子路径
-- 标题：`Merry Christmas` / `傻瓜陈锦鱼`
+- 开场点击界面只显示 `Merry Christmas`；进入后主标题为 `Merry Christmas`，副标题为「傻瓜陈锦鱼」
 
 ## 🚀 本地运行
 

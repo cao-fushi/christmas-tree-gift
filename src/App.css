@@ -351,17 +351,6 @@
     0 4px 22px rgba(0, 0, 0, 0.9);
 }
 
-.gate-name {
-  margin: clamp(12px, 2.2vh, 22px) 0 0;
-  color: #f7e9d0;
-  font-family: "STKaiti", "KaiTi", "Kaiti SC", "Songti SC", "Noto Serif SC", serif;
-  font-size: clamp(24px, 3.6vw, 38px);
-  letter-spacing: 0.2em;
-  text-shadow:
-    0 2px 14px rgba(0, 0, 0, 0.95),
-    0 0 22px rgba(255, 214, 128, 0.28);
-}
-
 .gate-divider {
   display: block;
   width: clamp(110px, 18vw, 200px);
@@ -574,10 +563,6 @@
   .gate-title {
     font-size: clamp(36px, 9.6vw, 44px);
     letter-spacing: 1px;
-  }
-
-  .gate-name {
-    font-size: clamp(22px, 6vw, 28px);
   }
 
   .gate-open-btn {
