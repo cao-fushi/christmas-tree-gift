@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect, Suspense } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Canvas, useFrame, extend } from '@react-three/fiber';
 import {
   OrbitControls,
@@ -442,12 +442,10 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
 
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
-        <Suspense fallback={null}>
-           <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} />
-           <ChristmasElements state={sceneState} />
-           <FairyLights state={sceneState} />
-           <TopStar state={sceneState} />
-        </Suspense>
+        <PhotoOrnaments state={sceneState} onPhotoClick={onPhotoClick} />
+        <ChristmasElements state={sceneState} />
+        <FairyLights state={sceneState} />
+        <TopStar state={sceneState} />
         <Sparkles count={IS_MOBILE ? 250 : 600} scale={50} size={8} speed={0.4} opacity={0.4} color={CONFIG.colors.silver} />
       </group>
 
@@ -457,6 +455,23 @@ const Experience = ({ sceneState, rotationSpeed, onPhotoClick }: { sceneState: '
       </EffectComposer>
     </>
   );
+};
+
+// --- 等待第一帧真正渲染出来后再通知上层 ---
+const SceneReadyProbe = ({ onReady }: { onReady: () => void }) => {
+  const frameCount = useRef(0);
+  const reported = useRef(false);
+
+  useFrame(() => {
+    if (reported.current) return;
+    frameCount.current += 1;
+    if (frameCount.current >= 6) {
+      reported.current = true;
+      onReady();
+    }
+  });
+
+  return null;
 };
 
 // --- Gesture Controller ---
@@ -569,6 +584,49 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
   );
 };
 
+// --- 进度条：等待 3D 场景真正渲染完成 ---
+const LoadingPanel = ({ ready, startedAt, onFinished }: { ready: boolean; startedAt: number; onFinished: () => void }) => {
+  const [progress, setProgress] = useState(6);
+
+  useEffect(() => {
+    if (ready) {
+      setProgress(100);
+      const elapsed = performance.now() - startedAt;
+      const hold = Math.max(450, 1250 - elapsed);
+      const timer = window.setTimeout(onFinished, hold);
+      return () => window.clearTimeout(timer);
+    }
+
+    const timer = window.setInterval(() => {
+      const elapsed = performance.now() - startedAt;
+      const target = Math.min(92, 92 * (1 - Math.exp(-elapsed / 1700)));
+      setProgress((current) => (target > current ? target : current));
+    }, 120);
+
+    return () => window.clearInterval(timer);
+  }, [ready, startedAt, onFinished]);
+
+  const percent = Math.round(progress);
+
+  return (
+    <div className="gate-loading" role="status" aria-live="polite">
+      <div
+        className="gate-progress"
+        role="progressbar"
+        aria-label="正在点亮圣诞树"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <span className="gate-progress-fill" style={{ width: `${progress}%` }} />
+      </div>
+      <p className="gate-progress-text">
+        {percent >= 100 ? '圣诞树已点亮 ✦' : `正在点亮圣诞树… ${percent}%`}
+      </p>
+    </div>
+  );
+};
+
 // --- Holly corner ornament ---
 const HollySprig = ({ position }: { position: 'tl' | 'tr' | 'bl' | 'br' }) => (
   <svg
@@ -594,15 +652,26 @@ export default function GrandTreeApp() {
   const [aiStatus, setAiStatus] = useState('拖动旋转 · 点击照片查看 · 双指/滚轮缩放');
   const [debugMode, setDebugMode] = useState(false);
   const [gestureEnabled, setGestureEnabled] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [entered, setEntered] = useState(false);
-  const [isOpening, setIsOpening] = useState(false);
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
+  const loadingStartedAt = useRef(0);
 
   const openSite = () => {
-    if (isOpening) return;
-    setIsOpening(true);
-    window.setTimeout(() => setEntered(true), 900);
+    if (loading) return;
+    loadingStartedAt.current = performance.now();
+    setLoading(true);
   };
+
+  const finishLoading = useCallback(() => setLeaving(true), []);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setEntered(true), 900);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
 
   useEffect(() => {
     if (activePhoto === null) return;
@@ -615,11 +684,14 @@ export default function GrandTreeApp() {
 
   return (
     <div className="tree-app">
-      <div className="tree-canvas">
-        <Canvas dpr={DPR} gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: true }} shadows={!IS_MOBILE}>
-          <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} onPhotoClick={setActivePhoto} />
-        </Canvas>
-      </div>
+      {loading && (
+        <div className="tree-canvas">
+          <Canvas dpr={DPR} gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: true }} shadows={!IS_MOBILE}>
+            <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} onPhotoClick={setActivePhoto} />
+            <SceneReadyProbe onReady={() => setSceneReady(true)} />
+          </Canvas>
+        </div>
+      )}
 
       <header className="tree-title">
         <h1>{TITLE}</h1>
@@ -675,11 +747,11 @@ export default function GrandTreeApp() {
 
       {!entered && (
         <div
-          className={`gate-overlay${isOpening ? ' leaving' : ''}`}
+          className={`gate-overlay${loading ? ' loading' : ''}${leaving ? ' leaving' : ''}`}
           role="dialog"
           aria-modal="true"
-          aria-label="圣诞惊喜开场"
-          onClick={openSite}
+          aria-label={loading ? '正在准备圣诞惊喜' : '圣诞惊喜开场'}
+          onClick={loading ? undefined : openSite}
         >
           <div className="gate-snow" aria-hidden="true">
             {OPENING_SNOWFLAKES.map((flake, index) => (
@@ -702,18 +774,30 @@ export default function GrandTreeApp() {
             <p className="gate-title">{TITLE}</p>
             <p className="gate-name">{SUBTITLE}</p>
             <span className="gate-divider" aria-hidden="true" />
-            <button
-              className="gate-open-btn"
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                openSite();
-              }}
-            >
-              <span className="gate-star" aria-hidden="true">✦</span>
-              点击此处打开
-            </button>
-            <p className="gate-hint">轻触屏幕，收下这份圣诞惊喜</p>
+            <div className="gate-action">
+              {!loading ? (
+                <>
+                  <button
+                    className="gate-open-btn"
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openSite();
+                    }}
+                  >
+                    <span className="gate-star" aria-hidden="true">✦</span>
+                    点击此处打开
+                  </button>
+                  <p className="gate-hint">轻触屏幕，收下这份圣诞惊喜</p>
+                </>
+              ) : (
+                <LoadingPanel
+                  ready={sceneReady}
+                  startedAt={loadingStartedAt.current}
+                  onFinished={finishLoading}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

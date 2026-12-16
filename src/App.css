@@ -258,6 +258,10 @@
   animation: gate-out 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
+.gate-overlay.loading {
+  cursor: default;
+}
+
 .gate-overlay::after {
   content: "";
   position: absolute;
@@ -393,6 +397,71 @@
   letter-spacing: 0.18em;
 }
 
+.gate-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100px;
+}
+
+.gate-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  animation: gate-loader-in 0.35s ease both;
+}
+
+.gate-progress {
+  position: relative;
+  width: min(360px, 72vw);
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 224, 160, 0.36);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 1px 4px rgba(0, 0, 0, 0.55),
+    0 0 24px rgba(255, 196, 79, 0.1);
+}
+
+.gate-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 238, 190, 0.18) 42%,
+    rgba(255, 244, 210, 0.55) 50%,
+    rgba(255, 238, 190, 0.18) 58%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: gate-progress-sweep 1.9s linear infinite;
+  pointer-events: none;
+}
+
+.gate-progress-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b7791f 0%, #f3c464 45%, #fff0bf 75%, #f3c464 100%);
+  background-size: 200% 100%;
+  box-shadow: 0 0 16px rgba(255, 200, 90, 0.65);
+  transition: width 0.35s ease-out;
+  animation: gate-progress-shimmer 2.2s linear infinite;
+}
+
+.gate-progress-text {
+  margin: 14px 0 0;
+  color: rgba(255, 231, 180, 0.7);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+}
+
 @keyframes gate-in {
   from {
     opacity: 0;
@@ -436,6 +505,35 @@
   }
 }
 
+@keyframes gate-loader-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gate-progress-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes gate-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 @media (max-width: 720px) {
   .gate-overlay::after {
     inset: 12px;
@@ -470,12 +568,28 @@
   .gate-hint {
     font-size: 10px;
   }
+
+  .gate-action {
+    min-height: 88px;
+  }
+
+  .gate-progress {
+    width: min(78vw, 300px);
+    height: 7px;
+  }
+
+  .gate-progress-text {
+    font-size: 11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gate-overlay,
   .gate-overlay.leaving,
-  .gate-open-btn {
+  .gate-open-btn,
+  .gate-loading,
+  .gate-progress-fill,
+  .gate-progress::after {
     animation: none;
   }
 
